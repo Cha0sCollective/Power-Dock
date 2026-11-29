@@ -24,6 +24,7 @@ import java.util.Objects;
 public final class PowerDockBlockEntity extends ElectricBlockEntity implements BlockEntitySubLevelActor {
     static final double ARM_TRAVEL = 11.0 / 32;
     static final int DEPLOY_TICKS = 6;
+    final RedstoneReceiver receiver = new RedstoneReceiver(this);
     private DockingSession docking;
     private long nextCaptureTick;
     private long retractionEndTick;
@@ -59,6 +60,7 @@ public final class PowerDockBlockEntity extends ElectricBlockEntity implements B
             return;
         }
 
+        if (receiver.update(server)) releaseIfDisabled(server);
         if (getBlockState().getValue(PowerDockBlock.RETRACTING) && server.getGameTime() >= retractionEndTick) {
             showDockState(false, false);
         }
@@ -165,7 +167,7 @@ public final class PowerDockBlockEntity extends ElectricBlockEntity implements B
     }
 
     boolean armed(Level level) {
-        if (!PowerDock.computerCraft || control == Control.REDSTONE) return level.hasNeighborSignal(worldPosition);
+        if (!PowerDock.computerCraft || control == Control.REDSTONE) return receiver.powered() || level.hasNeighborSignal(worldPosition);
         return control == Control.ARMED;
     }
 
@@ -183,6 +185,7 @@ public final class PowerDockBlockEntity extends ElectricBlockEntity implements B
     @Override
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
+        if (!clientPacket) receiver.write(tag, registries);
         if (!clientPacket && control != Control.REDSTONE) tag.putByte("DockControl", (byte) control.ordinal());
         if (clientPacket && adaptivePartner != null) tag.putLong("AdaptivePartner", adaptivePartner.asLong());
     }
@@ -193,6 +196,7 @@ public final class PowerDockBlockEntity extends ElectricBlockEntity implements B
         if (clientPacket) {
             adaptivePartner = tag.contains("AdaptivePartner") ? BlockPos.of(tag.getLong("AdaptivePartner")) : null;
         } else {
+            receiver.read(tag, registries);
             control = switch (tag.getByte("DockControl")) {
                 case 1 -> Control.ARMED;
                 case 2 -> Control.DISARMED;

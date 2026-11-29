@@ -4,6 +4,9 @@ import com.simibubi.create.foundation.block.IBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -16,6 +19,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -151,6 +155,16 @@ public final class PowerDockBlock extends ElectricBlock implements IBE<PowerDock
     @Override
     public BlockEntityType<PowerDockBlockEntity> getBlockEntityType() {
         return PowerDock.DOCK_ENTITY.get();
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (!player.isShiftKeyDown() || !player.getMainHandItem().isEmpty()) return super.useWithoutItem(state, level, pos, player, hit);
+        if (player instanceof ServerPlayer editor && level.mayInteract(editor, pos)
+                && level.getBlockEntity(pos) instanceof PowerDockBlockEntity dock) {
+            RedstoneReceiverMenu.open(editor, dock.receiver);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     @Override

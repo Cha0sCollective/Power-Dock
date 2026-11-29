@@ -9,6 +9,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import org.patryk3211.powergrid.electricity.GlobalElectricNetworks;
+import org.patryk3211.powergrid.electricity.sim.node.CurrentSourceWire;
+import org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint;
+import org.patryk3211.powergrid.electricity.wire.WireEndpointType;
+import org.patryk3211.powergrid.equipment.multimeter.MultimeterItem;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -55,6 +60,14 @@ public final class ClippedFeedGameTest {
         var across = new Vec3(Math.cos(Math.PI/4),0,-Math.sin(Math.PI/4));
         var depth = new Vec3(-across.z,0,across.x);
         var at=positive.subtract(across.scale(hanger.width()*.5+.1875)).add(0,-3,0);
+
+        var original = hanger.saveWithoutMetadata(level.registryAccess());
+        var integrated = original.copy();
+        integrated.putBoolean("FeedPosts", true);
+        hanger.loadWithComponents(integrated, level.registryAccess());
+        verifyFeedVoltage(test, hanger, player, depth, null);
+        hanger.loadWithComponents(original, level.registryAccess());
+
         player.setShiftKeyDown(true);
         aim(player,at,depth);
         var shortStack = new ItemStack(copper, 1);
@@ -95,7 +108,8 @@ public final class ClippedFeedGameTest {
         test.assertTrue(pins.size() == 2, "Both leads must be connected before cutting");
         var supply = (ClippedLeadEntity) level.getEntity(pins.getCompound(0).getUUID("Wire"));
         var ground = (ClippedLeadEntity) level.getEntity(pins.getCompound(1).getUUID("Wire"));
-        player.setShiftKeyDown(false);
+        verifyFeedVoltage(test, hanger, player, depth, supply);
+        aim(player, at, depth);
         test.assertFalse(click(player, cutters), "Clicking the steel between two leads consumed the cutter action");
         var poleWire = new Vec3(post.x,at.y,post.z).subtract(depth.scale(2.1/16));
         aim(player, poleWire, depth);
@@ -120,6 +134,38 @@ public final class ClippedFeedGameTest {
         test.assertTrue(dropped == expectedDrops && player.getInventory().countItem(copper) == paid,
                 "Each PG cutter action should drop the wire once");
         test.succeed();
+    }
+
+    private static void verifyFeedVoltage(GameTestHelper test, CatenaryHangerBlockEntity hanger, Player player,
+                                          Vec3 depth, ClippedLeadEntity supply) {
+        var level = test.getLevel();
+        var pos = hanger.getBlockPos();
+        var meter = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse("powergrid:multimeter")));
+        player.setShiftKeyDown(false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, meter);
+        for (int slot = 2; slot <= 3; slot++) {
+            var post = hanger.terminal(hanger.getBlockState(), slot).getOrigin().add(Vec3.atLowerCornerOf(pos));
+            aim(player, post, depth);
+            boolean handled = supply != null && slot == 2
+                    ? NeoForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(player, InteractionHand.MAIN_HAND, supply)).isCanceled()
+                    : click(player, meter);
+            var data = MultimeterItem.getModeData(meter);
+            var endpoint = WireEndpointType.deserialize(data.getCompound(slot == 2 ? "Pos" : "Neg"));
+            test.assertTrue(handled && new BlockWireEndpoint(pos, slot).equals(endpoint),
+                    "The multimeter did not attach to feed terminal " + slot);
+        }
+
+        var positive = new BlockWireEndpoint(pos, 0);
+        var negative = new BlockWireEndpoint(pos, 1);
+        var world = GlobalElectricNetworks.getWorldNetworks(level);
+        var circuit = world.prepareForConnection(positive, negative);
+        var source = new CurrentSourceWire(positive.getNode(level), negative.getNode(level), 1);
+        source.setCurrent(12);
+        circuit.addWire(source);
+        circuit.calculate(1);
+        float voltage = ((MultimeterItem) meter.getItem()).getMeasurement(level, meter);
+        circuit.removeWire(source);
+        test.assertTrue(Math.abs(voltage - 12) < .05, "Expected 12 V across the feed posts, measured " + voltage);
     }
 
     private static void aim(Player player,Vec3 target,Vec3 normal) {

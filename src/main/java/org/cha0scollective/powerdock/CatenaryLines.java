@@ -3,11 +3,13 @@ package org.cha0scollective.powerdock;
 import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.graph.TrackNodeLocation;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
@@ -20,6 +22,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,10 +34,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 
 @EventBusSubscriber(modid = PowerDock.ID)
 final class CatenaryLines extends SavedData {
-    private static final Factory<CatenaryLines> FACTORY = new Factory<>(CatenaryLines::new, CatenaryLines::read);
     private static final Map<ServerLevel, CatenaryLines> ACTIVE = new WeakHashMap<>();
     private final Map<UUID, Link> spans = new LinkedHashMap<>();
     private final Map<BlockPos, Set<Link>> byHanger = new HashMap<>();
@@ -54,7 +57,8 @@ final class CatenaryLines extends SavedData {
     private long layoutRevision;
 
     static CatenaryLines get(ServerLevel level) {
-        return ACTIVE.computeIfAbsent(level, world -> world.getDataStorage().computeIfAbsent(FACTORY, "powerdock_catenary"));
+        return ACTIVE.computeIfAbsent(level, world -> world.getDataStorage().computeIfAbsent(
+                new Factory<>(CatenaryLines::new, (tag, registries) -> read(tag, world)), "powerdock_catenary"));
     }
 
     static void trackChanged(TrackGraph graph) {
@@ -75,13 +79,19 @@ final class CatenaryLines extends SavedData {
 
     boolean overlapsOtherLine(ServerLevel level, BlockPos from, BlockPos to, int fromHeight, int toHeight,
                               CatenaryRoute.Route route) {
+        return overlapsOtherLine(level, from, to, fromHeight, toHeight, route, false);
+    }
+
+    private boolean overlapsOtherLine(ServerLevel level, BlockPos from, BlockPos to, int fromHeight, int toHeight,
+                                      CatenaryRoute.Route route, boolean reserveUnavailable) {
         var path = route.trackPath();
         var height = new HeightProfile(path, fromHeight, toHeight);
         Set<Link> possible = new HashSet<>();
         for (var interval : path) possible.addAll(byRail.getOrDefault(interval.edge(), Set.of()));
         possible.removeIf(link -> {
             var old = link.route(level);
-            return old == null || !overlaps(height, new HeightProfile(old.trackPath(), link.fromHeight, link.toHeight));
+            return old == null ? !reserveUnavailable
+                    : !overlaps(height, new HeightProfile(old.trackPath(), link.fromHeight, link.toHeight));
         });
         if (possible.isEmpty()) return false;
         var connected = new ArrayDeque<BlockPos>();
@@ -182,19 +192,30 @@ final class CatenaryLines extends SavedData {
         return true;
     }
 
-    void resize(ServerLevel level, BlockPos pos, int height) {
-        for (var link : List.copyOf(attached(pos))) {
+    @Nullable String resize(ServerLevel level, BlockPos pos, int height, @Nullable Player player, BooleanSupplier moveHead) {
+        var routes = new LinkedHashMap<Link, CatenaryRoute.Route>();
+        for (var link : attached(pos)) {
             var route = link.route(level);
-            if (route == null) {
-                if (link.from.equals(pos)) link.fromHeight = height;
-                else link.toHeight = height;
-                setDirty();
-                continue;
-            }
+            if (route == null) return "gui.powerdock.resize_unavailable";
+            if (overlapsOtherLine(level, link.from, link.to, link.from.equals(pos) ? height : link.fromHeight,
+                    link.to.equals(pos) ? height : link.toHeight, route, true)) return "gui.powerdock.resize_conflict";
+            routes.put(link, route);
+        }
+        if (player != null && !routes.isEmpty()) {
+            var proposed = routes.entrySet().stream().map(entry -> {
+                var link = entry.getKey();
+                return new CatenaryLayout.Span(link.id, link.from, link.to, link.from.equals(pos) ? height : link.fromHeight,
+                        link.to.equals(pos) ? height : link.toHeight, entry.getValue());
+            }).toList();
+            if (!mayEdit(level, player, routes.keySet(), proposed)) return "message.powerdock.catenary_protected_span";
+        }
+        if (!moveHead.getAsBoolean()) return "message.powerdock.hanger_blocked";
+        routes.forEach((link, route) -> {
             remove(link);
             store(link.id, link.from, link.to, link.from.equals(pos) ? height : link.fromHeight,
                     link.to.equals(pos) ? height : link.toHeight, route, link.legacy);
-        }
+        });
+        return null;
     }
 
     boolean contact(BlockPos pickup, Vec3 base, @Nullable LoconauticsCompatibility.OccupiedRails rails) {
@@ -371,6 +392,92 @@ final class CatenaryLines extends SavedData {
         network.close();
     }
 
+    boolean mayUnlinkAll(ServerLevel level, Player player, BlockPos pos) {
+        var edit = new HangerEditPermissions(level, player);
+        return edit.endpoint(pos) && mayEdit(level, edit, attached(pos), List.of());
+    }
+
+    boolean mayEdit(ServerLevel level, Player player, Collection<Link> removed, List<CatenaryLayout.Span> added) {
+        return mayEdit(level, new HangerEditPermissions(level, player), removed, added);
+    }
+
+    private boolean mayEdit(ServerLevel level, HangerEditPermissions edit, Collection<Link> removed, List<CatenaryLayout.Span> added) {
+        var endpoints = new LinkedHashSet<BlockPos>();
+        var changed = new HashSet<UUID>();
+        for (var link : removed) {
+            endpoints.add(link.from);
+            endpoints.add(link.to);
+            changed.add(link.id);
+            var route = link.route(level);
+            if (route != null && !edit.track(route.points())) return false;
+            if (route == null && !edit.savedRoute(link.span, link.geometryFromHeight, link.geometryToHeight)) return false;
+        }
+        for (var link : added) {
+            endpoints.add(link.from());
+            endpoints.add(link.to());
+            changed.add(link.id());
+            var points = link.route().points();
+            if (!edit.track(points)
+                    || !edit.cell(link.from().atY(HangerFixture.headY(points.getFirst().y + link.fromHeight())), Direction.UP)
+                    || !edit.cell(link.to().atY(HangerFixture.headY(points.getLast().y + link.toHeight())), Direction.UP)) return false;
+        }
+        for (var pos : endpoints) if (!edit.endpoint(pos)) return false;
+
+        var before = new LinkedHashMap<UUID, CatenaryLayout.Span>();
+        var seen = new HashSet<BlockPos>();
+        for (var pos : endpoints) {
+            if (!seen.add(pos)) continue;
+            for (var link : connectedRoutes(level, pos)) {
+                before.put(link.id(), link);
+                seen.add(link.from());
+                seen.add(link.to());
+            }
+        }
+        var after = new LinkedHashMap<>(before);
+        for (var link : removed) after.remove(link.id);
+        for (var link : added) after.put(link.id(), link);
+        var oldWires = physicalWires(before.values());
+        var newWires = physicalWires(after.values());
+        return mayEditRuns(edit, changed, oldWires, newWires) && mayEditRuns(edit, changed, newWires, oldWires);
+    }
+
+    private record Shape(List<CatenarySpan.Head> points, boolean startCross, boolean endCross) {}
+    private record PhysicalWire(CatenarySpan span, Set<UUID> links) {}
+
+    private static boolean mayEditRuns(HangerEditPermissions edit, Set<UUID> changed,
+                                       Map<Shape, PhysicalWire> runs, Map<Shape, PhysicalWire> other) {
+        for (var entry : runs.entrySet()) {
+            var wire = entry.getValue();
+            if ((!other.containsKey(entry.getKey()) || !Collections.disjoint(wire.links, changed)) && !edit.wires(wire.span)) return false;
+        }
+        return true;
+    }
+
+    // A cut can split a circuit, and joining two circuits can move a turnout wire. Compare each
+    // component's real layout so unchanged distant branches do not require edit rights.
+    private static Map<Shape, PhysicalWire> physicalWires(Collection<CatenaryLayout.Span> links) {
+        var at = new HashMap<BlockPos, List<CatenaryLayout.Span>>();
+        for (var link : links) {
+            at.computeIfAbsent(link.from(), ignored -> new ArrayList<>()).add(link);
+            at.computeIfAbsent(link.to(), ignored -> new ArrayList<>()).add(link);
+        }
+        var result = new HashMap<Shape, PhysicalWire>();
+        while (!at.isEmpty()) {
+            var queue = new ArrayDeque<BlockPos>();
+            var component = new LinkedHashSet<CatenaryLayout.Span>();
+            queue.add(at.keySet().iterator().next());
+            while (!queue.isEmpty()) {
+                var pos = queue.remove();
+                var attached = at.remove(pos);
+                if (attached == null) continue;
+                for (var link : attached) if (component.add(link)) queue.add(link.from().equals(pos) ? link.to() : link.from());
+            }
+            CatenaryNetwork.orient(CatenaryLayout.build(List.copyOf(component))).forEach((run, span) ->
+                    result.put(new Shape(span.points, span.crossoverAtStart, span.crossoverAtEnd), new PhysicalWire(span, run.spans())));
+        }
+        return result;
+    }
+
     private List<CatenaryLayout.Span> connectedRoutes(ServerLevel level, BlockPos seed) {
         var remaining = new ArrayDeque<BlockPos>();
         var seen = new HashSet<Link>();
@@ -481,7 +588,7 @@ final class CatenaryLines extends SavedData {
         return tag;
     }
 
-    private static CatenaryLines read(CompoundTag tag, HolderLookup.Provider registries) {
+    private static CatenaryLines read(CompoundTag tag, ServerLevel level) {
         var result = new CatenaryLines();
         for (var value : tag.getList("LegacyCuts", Tag.TAG_COMPOUND)) {
             var entry = (CompoundTag) value;
@@ -504,6 +611,14 @@ final class CatenaryLines extends SavedData {
                 if (entry.contains("GeometryToHeight")) link.geometryToHeight = Math.clamp(entry.getInt("GeometryToHeight"), 4, 12);
                 link.suspended = entry.getBoolean("Suspended");
                 result.add(link);
+                // Reserve the saved track while Create is rebuilding its graph, including after a restart.
+                for (var value : route.getList("Edges", Tag.TAG_COMPOUND)) {
+                    var edge = (CompoundTag) value;
+                    var start = TrackNodeLocation.read(edge.getCompound("Start"), null).in(level);
+                    var end = TrackNodeLocation.read(edge.getCompound("End"), null).in(level);
+                    var rail = CatenaryRoute.RailEdge.between(start, end);
+                    if (link.rails.add(rail)) result.byRail.computeIfAbsent(rail, unused -> new LinkedHashSet<>()).add(link);
+                }
             }
         }
         if (!tag.contains("GraphVersion")) result.setDirty();

@@ -1,0 +1,12 @@
+{
+  "neoforge:conditions": [{"type": "neoforge:mod_loaded", "modid": "simulated"}],
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [" W ", "ISI", " W "],
+  "key": {
+    "W": {"item": "powergrid:wire"},
+    "I": {"item": "create:iron_sheet"},
+    "S": {"item": "create:shaft"}
+  },
+  "result": {"id": "powerdock:slip_ring", "count": 1}
+}

@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RenderShape;
@@ -60,6 +61,14 @@ final class CatenaryBlock<T extends ElectricBlockEntity> extends ElectricBlock i
         this.blockEntityType = blockEntityType;
         registerDefaultState(defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH)
                 .setValue(RAISED, false).setValue(CONNECTED, false).setValue(TRACK_ALIGNED, false));
+    }
+
+    @Override
+    public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player, boolean harvest, FluidState fluid) {
+        if (level.getBlockEntity(pos) instanceof CatenaryHangerBlockEntity hanger) {
+            return hanger.removingFor(player, () -> super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid));
+        }
+        return super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid);
     }
 
     @Override
@@ -116,7 +125,7 @@ final class CatenaryBlock<T extends ElectricBlockEntity> extends ElectricBlock i
                 || !(level.getBlockEntity(pos) instanceof PantographBlockEntity pickup)) return InteractionResult.PASS;
         if (!level.isClientSide && level.mayInteract(player, pos)) {
             if (player.isShiftKeyDown() && player instanceof ServerPlayer serverPlayer) {
-                PantographReceiverMenu.open(serverPlayer, pickup);
+                RedstoneReceiverMenu.open(serverPlayer, pickup.receiver);
             } else {
                 pickup.toggleRaised();
             }

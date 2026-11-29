@@ -18,6 +18,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 final class CatenarySpan {
+    static final double SUPPLY_BRIDGE_HEIGHT = 0.22;
+    static final double RETURN_BRIDGE_HEIGHT = 0.34;
     static final double HALF_SPACING = 0.5;
     static final double SIDE_TRAVEL = 1.25;
     static final double MIN_RISE = 0.75;
@@ -217,6 +219,11 @@ final class CatenarySpan {
         static Head along(Vec3 center, Vec3 tangent) {
             var across = new Vec3(-tangent.z, 0, tangent.x).normalize().scale(HALF_SPACING);
             return new Head(center, across);
+        }
+
+        Head crossoverTrim(Head neighbour) {
+            var travel = neighbour.center.subtract(center);
+            return new Head(center.add(travel.normalize().scale(Math.min(0.125, travel.length() / 3))), across);
         }
 
         Head alignToHanger() {

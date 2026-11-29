@@ -1,0 +1,52 @@
+// Run gradlew -I tools/pg_wire_comparison.gradle -PwireCase=base runGameTestServer,
+// then repeat with -PwireCase=dock. Accept the EULA in build/ordinary-wire/{base,dock}.
+// The launcher also discovers mods on the main source set's runtime classpath.
+gradle.afterProject { project, state ->
+    if (!project.plugins.hasPlugin('net.neoforged.moddev')) return
+    def mode = project.property('wireCase')
+    if (!(mode in ['base', 'dock'])) throw new GradleException('Choose base or dock.')
+    def directory = project.layout.buildDirectory.dir("ordinary-wire/${mode}")
+    if (mode == 'base') {
+        def main = project.sourceSets.main
+        main.java.setSrcDirs([])
+        main.resources.setSrcDirs([])
+        main.java.destinationDirectory.set(project.layout.buildDirectory.dir('classes/java/ordinary-wire-empty'))
+        main.output.resourcesDir = project.layout.buildDirectory.dir('resources/ordinary-wire-empty').get().asFile
+    }
+    def fixture = project.sourceSets.gameTest
+    fixture.java.setSrcDirs(['src/pgWireGameTest/java'])
+    fixture.resources.setSrcDirs(['src/pgWireGameTest/resources'])
+    fixture.java.destinationDirectory.set(project.layout.buildDirectory.dir('classes/java/ordinary-wire'))
+    fixture.output.resourcesDir = project.layout.buildDirectory.dir('resources/ordinary-wire').get().asFile
+    project.tasks.named('resetDockingFixture') { enabled = false }
+    project.neoForge.runs.gameTestServer {
+        type = 'server'
+        loadedMods = mode == 'base' ? [project.neoForge.mods.powerdock_tests] :
+                [project.neoForge.mods.powerdock, project.neoForge.mods.powerdock_tests]
+        gameDirectory.set(directory)
+        programArguments.set(['nogui', '--world', "world-${System.currentTimeMillis()}"])
+        systemProperty 'powerdock.test.wireCase', mode
+    }
+    project.tasks.named('runGameTestServer') {
+        doFirst {
+            def props = directory.get().file('server.properties').asFile
+            if (!props.exists()) {
+                props.parentFile.mkdirs()
+                props.text = 'server-ip=127.0.0.1\nserver-port=0\nonline-mode=false\nspawn-protection=0\nlevel-type=minecraft\\:flat\nlevel-seed=2037\nview-distance=3\nsimulation-distance=3\n'
+            }
+        }
+        doLast {
+            def observations = { dir ->
+                def log = dir.file('logs/latest.log').asFile
+                if (!log.text.contains('ORDINARY_WIRE_PASS')) throw new GradleException("Wire fixture failed: ${log}")
+                log.readLines().findAll { it.contains('WIRE_OBS ') }.collect { it.substring(it.indexOf('WIRE_OBS ')) }
+            }
+            def actual = observations(directory.get())
+            if (actual.size() != 5) throw new GradleException("Incomplete wire observations: ${actual}")
+            if (mode == 'dock') {
+                def expected = observations(project.layout.buildDirectory.dir('ordinary-wire/base').get())
+                if (actual != expected) throw new GradleException("Power Grid: ${expected}\nWith Power Dock: ${actual}")
+            }
+        }
+    }
+}

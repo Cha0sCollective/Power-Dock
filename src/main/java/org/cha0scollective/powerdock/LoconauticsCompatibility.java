@@ -9,17 +9,30 @@ import net.neoforged.fml.ModList;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
+import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.UUID;
 
 final class LoconauticsCompatibility {
     private LoconauticsCompatibility() {}
 
+    private static long lastWarning = System.nanoTime() - 60_000_000_000L;
+
+    private static void invocationFailed(String operation, InvocationTargetException error) {
+        long now = System.nanoTime();
+        if (now - lastWarning >= 60_000_000_000L) {
+            lastWarning = now;
+            LogUtils.getLogger().warn("Loconautics {} failed for this lookup. Later lookups will retry.", operation, error.getCause());
+        }
+    }
+
     static boolean isRailCarriage(@Nullable ServerSubLevel body) {
         if (body == null || !Registry.INSTALLED) return false;
         if (Registry.lookup != null) {
             try {
                 return Registry.lookup.invoke(null, body.getUniqueId()) != null;
+            } catch (InvocationTargetException error) {
+                invocationFailed("carriage identification", error);
             } catch (ReflectiveOperationException | LinkageError error) {
                 Registry.lookup = null;
                 LogUtils.getLogger().warn("Power Dock could not identify Loconautics carriages. Mechanical capture is disabled.", error);
@@ -38,6 +51,9 @@ final class LoconauticsCompatibility {
             var body = (UUID) api.partnerBody.invoke(knuckle);
             var pos = (BlockPos) api.partnerPos.invoke(knuckle);
             return body == null || pos == null ? null : new CoupledEnd(body, pos);
+        } catch (InvocationTargetException error) {
+            invocationFailed("knuckle lookup", error);
+            return null;
         } catch (ReflectiveOperationException | LinkageError error) {
             Knuckles.methods = null;
             LogUtils.getLogger().warn("Rail Jumper could not read the Loconautics knuckles.", error);
@@ -69,6 +85,9 @@ final class LoconauticsCompatibility {
             if (bogeys.isEmpty()) return null;
             return new OccupiedRails(bogeyEdge(api, bogeys.getFirst(), api.leading),
                     bogeyEdge(api, bogeys.getLast(), api.trailing));
+        } catch (InvocationTargetException error) {
+            invocationFailed("occupied rail lookup", error);
+            return null;
         } catch (ReflectiveOperationException | LinkageError error) {
             Rails.methods = null;
             LogUtils.getLogger().warn("Power Dock could not read the occupied Loconautics track.", error);

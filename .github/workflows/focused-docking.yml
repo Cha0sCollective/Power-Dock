@@ -33,15 +33,15 @@ jobs:
           mkdir -p build/ci-logs
           bash gradlew --no-daemon --console=plain "-PsableVersion=$SABLE_VERSION" runGameTestServer 2>&1 | tee build/ci-logs/base.log
           grep -Fq "Sable $SABLE_VERSION (sable)" build/ci-logs/base.log
-          grep -Fq 'All 10 required tests passed' build/ci-logs/base.log
-      - name: Run the wired-network unload test
+          grep -Fq 'All 19 required tests passed' build/ci-logs/base.log
+      - name: Run wired-network and dock receiver tests
         shell: bash
         run: |
           set -o pipefail
           bash gradlew --no-daemon --console=plain "-PsableVersion=$SABLE_VERSION" -PwithComputerCraft=true runGameTestServer 2>&1 | tee build/ci-logs/computercraft.log
           grep -Fq "Sable $SABLE_VERSION (sable)" build/ci-logs/computercraft.log
           grep -Fq 'CC: Tweaked 1.120.2 (computercraft)' build/ci-logs/computercraft.log
-          grep -Fq 'All 1 required tests passed' build/ci-logs/computercraft.log
+          grep -Fq 'All 3 required tests passed' build/ci-logs/computercraft.log
       - name: Verify clean and abrupt restarts
         run: python3 tools/test_dock_restart.py --sable "$SABLE_VERSION"
       - name: Retain docking logs

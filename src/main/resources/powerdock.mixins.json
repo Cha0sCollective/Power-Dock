@@ -3,7 +3,16 @@
   "package": "org.cha0scollective.powerdock.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "SwivelBearingPlateAccess",
+    "SwivelBearingState",
+    "SwivelBearingHousing",
+    "SwivelBearingElectrical",
+    "SwivelBearingAssembly",
     "HangerCordEndpoints",
+    "HangerWireConnections",
+    "HangerBlockWires",
+    "HangerBlockWireCutting",
+    "HangerWireCutting",
     "TrackGraphChanges",
     "TrackGraphRegistryChanges",
     "TrackGraphLookup"

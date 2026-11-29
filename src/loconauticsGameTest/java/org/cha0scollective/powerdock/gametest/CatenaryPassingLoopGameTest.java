@@ -264,6 +264,12 @@ public final class CatenaryPassingLoopGameTest {
             double reduced = westFeederCurrent();
             test.assertTrue(reduced > 0.5 && reduced < completeCurrent - 0.001,
                     "Removing one track edge affected either both routes or neither route");
+            var feeder = (CatenaryHangerBlockEntity) level.getBlockEntity(west);
+            int oldHeight = feeder.height();
+            var oldHead = feeder.headPosition();
+            test.assertFalse(feeder.adjust(true), "Resizing a feeder with an unavailable siding should be refused");
+            test.assertTrue(feeder.height() == oldHeight && feeder.headPosition().equals(oldHead) && feeder.linkedTo(east),
+                    "Refused edit disturbed the feeder or its surviving connection");
             editedGraph.putConnection(removedEdge.node1, removedEdge.node2, removedEdge);
             editedGraph.putConnection(removedReverse.node1, removedReverse.node2, removedReverse);
             editedGraph.invalidateBounds();
@@ -296,6 +302,8 @@ public final class CatenaryPassingLoopGameTest {
                     "Both Power Grid feeders should contribute to the connected passing loop");
             System.out.printf(java.util.Locale.ROOT, "CATENARY_LOOP_TOPOLOGY idleNodes=0 liveNodes=%d restoredWestAmps=%.4f%n",
                     virtualNodes(), westCurrent);
+            var feeder = (CatenaryHangerBlockEntity) level.getBlockEntity(west);
+            test.assertTrue(feeder.adjust(true), "Both routes are available again and their common feeder should resize");
             CatenaryWireChecks.cutFromMenu(test, westRail);
         }
 

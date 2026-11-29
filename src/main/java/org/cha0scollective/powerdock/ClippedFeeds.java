@@ -64,12 +64,15 @@ final class ClippedFeeds {
         var style = before.terminals() ? before : before.change(14);
         var proposed = hanger.layout(hanger.fixture(),style,mask() | (1<<pin));
         var route = proposed.leads[pin];
-        if (route == null || !hanger.wiring.validate(hanger,proposed,Vec3.ZERO,player)
-                || !clear(level,player,hanger,proposed,route))
+        if (route == null) return message(player,"message.powerdock.hanger_blocked");
+        if (!hanger.wiring.validate(hanger,proposed,Vec3.ZERO,player)
+                || !clear(level,null,hanger,proposed,route))
             return message(player,"message.powerdock.hanger_blocked");
         int needed = cost(level,route);
         if (needed == Integer.MAX_VALUE || !player.isCreative() && needed>stack.getCount())
             return message(player,"gui.powerdock.clip_need",needed);
+        if (!ClippedLeadPermissions.mayEdit(HangerEditPermissions.forInstallation(level, player), hanger, route))
+            return denied(player);
         var wire = new ClippedLeadEntity(PowerDock.CLIPPED_LEAD.get(),level);
         var pos = hanger.getBlockPos();
         boolean oldExternal = external;
@@ -93,7 +96,7 @@ final class ClippedFeeds {
     }
     private boolean clear(ServerLevel level,Player player,CatenaryHangerBlockEntity hanger,HangerFrame frame,ClippedRoute route) {
         for (var part : route.parts()) {
-            if (!hanger.wiring.placed(level,player,hanger,part)) return false;
+            if (!hanger.wiring.fitsAt(level,player,hanger,part)) return false;
             for (var fitting : hanger.wiring.fittings().values()) {
                 var body = fitting.body(frame);
                 if (body != null && FrameWiring.overlap(part,body)) return false;
@@ -106,7 +109,7 @@ final class ClippedFeeds {
         for (int i=0;i<2;i++) if (runs[i]!=null) {
             var old=hanger.frame().leads[i];
             var next=frame.leads[i];
-            if (next == null || cost(level,next)>runs[i].count || !next.equals(old)
+            if (old == null || next == null || cost(level,next)>runs[i].count || !next.equals(old)
                     && (!clear(level,player,hanger,frame,next) || !clear(level,player,hanger,hanger.frame(),old))) {
                 hanger.wiring.rejected=2+i;
                 return false;
@@ -114,13 +117,35 @@ final class ClippedFeeds {
         }
         return true;
     }
+    static InteractionResult denied(Player player) {
+        return message(player, "message.powerdock.clipped_lead_protected");
+    }
+
+    boolean mayRemove(ServerLevel level, Player player, CatenaryHangerBlockEntity hanger, UUID wire) {
+        var frame = hanger.frame();
+        if (frame == null) return false;
+        for (int pin = 0; pin < runs.length; pin++) {
+            if (runs[pin] != null && runs[pin].id.equals(wire) && frame.leads[pin] != null)
+                return ClippedLeadPermissions.mayEdit(new HangerEditPermissions(level, player), hanger, frame.leads[pin]);
+        }
+        return false;
+    }
+
     InteractionResult cut(ServerLevel level,Player player,CatenaryHangerBlockEntity hanger,int pin,InteractionHand hand) {
         var run=runs[pin];
         if (run==null || !(level.getEntity(run.id) instanceof ClippedLeadEntity entity)) return InteractionResult.PASS;
-        if (!clear(level,player,hanger,hanger.frame(),hanger.frame().leads[pin])) return message(player,"message.powerdock.hanger_blocked");
         if (FrameInteraction.wireCutters(player.getItemInHand(hand))) return entity.interact(player,hand);
+        if (!mayRemove(level, player, hanger, run.id)) return denied(player);
+        int remaining = Math.min(run.count, entity.getWireCount());
         entity.discard();
-        if (!player.isCreative()) player.getInventory().placeItemBackInInventory(new ItemStack(BuiltInRegistries.ITEM.get(ITEM),run.count));
+        if (!player.isCreative()) {
+            var item = BuiltInRegistries.ITEM.get(ITEM);
+            while (remaining > 0) {
+                int count = Math.min(item.getDefaultMaxStackSize(), remaining);
+                player.getInventory().placeItemBackInInventory(new ItemStack(item, count));
+                remaining -= count;
+            }
+        }
         return InteractionResult.CONSUME;
     }
     void verifyAfterLoad(ServerLevel level,CatenaryHangerBlockEntity hanger) {
@@ -134,8 +159,11 @@ final class ClippedFeeds {
         }
         if (changed) hanger.fittingsChanged();
     }
-    void broken(ServerLevel level) {
-        for (var run:runs) if (run!=null && level.getEntity(run.id) instanceof ClippedLeadEntity wire && !wire.isRemoved()) wire.kill();
+    void broken(ServerLevel level, boolean dropItems) {
+        for (var run : runs) if (run != null && level.getEntity(run.id) instanceof ClippedLeadEntity wire && !wire.isRemoved()) {
+            if (dropItems) wire.kill();
+            else wire.discard();
+        }
     }
     void write(CompoundTag tag) {
         if (!external) return;
@@ -157,7 +185,7 @@ final class ClippedFeeds {
         if (enabled) for (var raw:tag.getList("ClippedFeedWires",Tag.TAG_COMPOUND)) {
             var entry=(CompoundTag)raw;
             int i=entry.getInt("Pin"), n=entry.getInt("Count");
-            if (i>=0 && i<2 && n>0 && n<=64 && entry.hasUUID("Wire")) loaded[i]=new Run(entry.getUUID("Wire"),n);
+            if (i>=0 && i<2 && n>0 && n<Integer.MAX_VALUE && entry.hasUUID("Wire")) loaded[i]=new Run(entry.getUUID("Wire"),n);
         }
         boolean changed=external!=enabled || !Arrays.equals(runs,loaded);
         external=enabled;

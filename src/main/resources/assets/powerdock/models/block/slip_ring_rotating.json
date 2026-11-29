@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {"particle":"powerdock:block/steel","steel":"powerdock:block/steel","copper":"powerdock:block/copper_wire","insulator":"powerdock:block/insulator","contacts":"powergrid:block/device_connector"},
+  "elements": [
+    {"name":"Copper band across the crown","from":[-0.14,16,1],"to":[16.14,16.14,2],"faces":{"up":{"texture":"#copper"},"down":{"texture":"#copper"},"north":{"texture":"#copper"},"south":{"texture":"#copper"},"east":{"texture":"#copper"},"west":{"texture":"#copper"}}},
+    {"name":"Copper band under the rim","from":[-0.14,-0.14,1],"to":[16.14,0,2],"faces":{"up":{"texture":"#copper"},"down":{"texture":"#copper"},"north":{"texture":"#copper"},"south":{"texture":"#copper"},"east":{"texture":"#copper"},"west":{"texture":"#copper"}}},
+    {"name":"Copper band, left","from":[-0.14,0,1],"to":[0,16,2],"faces":{"up":{"texture":"#copper"},"down":{"texture":"#copper"},"north":{"texture":"#copper"},"south":{"texture":"#copper"},"east":{"texture":"#copper"},"west":{"texture":"#copper"}}},
+    {"name":"Copper band, right","from":[16,0,1],"to":[16.14,16,2],"faces":{"up":{"texture":"#copper"},"down":{"texture":"#copper"},"north":{"texture":"#copper"},"south":{"texture":"#copper"},"east":{"texture":"#copper"},"west":{"texture":"#copper"}}},
+    {"name":"Steel terminal saddle","from":[0.7,16.14,0.25],"to":[15.3,16.42,3.75],"faces":{"up":{"texture":"#steel"},"down":{"texture":"#steel"},"north":{"texture":"#steel"},"south":{"texture":"#steel"},"east":{"texture":"#steel"},"west":{"texture":"#steel"}}},
+    {"name":"Positive insulator","from":[1.6,16.42,0.25],"to":[5.4,16.8,3.75],"faces":{"up":{"texture":"#insulator"},"down":{"texture":"#insulator"},"north":{"texture":"#insulator"},"south":{"texture":"#insulator"},"east":{"texture":"#insulator"},"west":{"texture":"#insulator"}}},
+    {"name":"Positive post","from":[2,16.8,0.5],"to":[5,17.5,3.5],"faces":{"up":{"texture":"#contacts","uv":[7,13,10,16]},"down":{"texture":"#contacts","uv":[7,13,10,16]},"north":{"texture":"#contacts","uv":[7,13,10,16]},"south":{"texture":"#contacts","uv":[7,13,10,16]},"east":{"texture":"#contacts","uv":[7,13,10,16]},"west":{"texture":"#contacts","uv":[7,13,10,16]}}},
+    {"name":"Negative insulator","from":[10.6,16.42,0.25],"to":[14.4,16.8,3.75],"faces":{"up":{"texture":"#insulator"},"down":{"texture":"#insulator"},"north":{"texture":"#insulator"},"south":{"texture":"#insulator"},"east":{"texture":"#insulator"},"west":{"texture":"#insulator"}}},
+    {"name":"Negative post","from":[11,16.8,0.5],"to":[14,17.5,3.5],"faces":{"up":{"texture":"#contacts","uv":[7,13,10,16]},"down":{"texture":"#contacts","uv":[7,13,10,16]},"north":{"texture":"#contacts","uv":[7,13,10,16]},"south":{"texture":"#contacts","uv":[7,13,10,16]},"east":{"texture":"#contacts","uv":[7,13,10,16]},"west":{"texture":"#contacts","uv":[7,13,10,16]}}}
+  ]
+}

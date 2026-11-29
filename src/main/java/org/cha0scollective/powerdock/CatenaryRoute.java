@@ -263,8 +263,10 @@ final class CatenaryRoute {
     private record Location(TrackGraph graph, TrackEdge edge, double distance) {}
     record RailEdge(TrackNodeLocation first, TrackNodeLocation second) {
         static RailEdge of(TrackEdge edge) {
-            var start = edge.node1.getLocation();
-            var end = edge.node2.getLocation();
+            return between(edge.node1.getLocation(), edge.node2.getLocation());
+        }
+
+        static RailEdge between(TrackNodeLocation start, TrackNodeLocation end) {
             return NODE_ORDER.compare(start, end) < 0 ? new RailEdge(start, end) : new RailEdge(end, start);
         }
     }

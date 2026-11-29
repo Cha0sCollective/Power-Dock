@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'org.cha0scollective.powerdock'
-version = '0.4.0'
+version = '0.4.1'
 base { archivesName = 'power-dock' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 def minimumSableVersion = '2.0.5'
@@ -110,6 +110,8 @@ if (lifecyclePhase == null && catenaryRecovery == null) {
 
 dependencies {
     implementation('com.simibubi.create:create-1.21.1:6.0.10-280') { transitive = false }
+    compileOnly('curse.maven:aeronautics-claims-1514529:8493955') { transitive = false }
+    compileOnly('curse.maven:open-parties-and-claims-636608:8690620') { transitive = false }
     compileOnly 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'
     compileOnly 'com.tterrag.registrate:Registrate:MC1.21-1.3.0+67'
     compileOnly 'dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:1.0.6'
@@ -117,7 +119,7 @@ dependencies {
     compileOnly("dev.ryanhcode.sable:sable-neoforge-1.21.1:${minimumSableVersion}") { transitive = false }
     runtimeOnly("dev.ryanhcode.sable:sable-neoforge-1.21.1:${sableVersion}") { transitive = false }
     compileOnly('dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:1.6.0') { transitive = false }
-    runtimeOnly 'dev.architectury:architectury-neoforge:13.0.8'
+    implementation 'dev.architectury:architectury-neoforge:13.0.8'
     compileOnly("cc.tweaked:cc-tweaked-1.21.1-core-api:${computerCraftVersion}") { transitive = false }
     compileOnly("cc.tweaked:cc-tweaked-1.21.1-forge-api:${computerCraftVersion}") { transitive = false }
     if (withComputerCraft) {

@@ -17,6 +17,7 @@ import javax.annotation.Nullable;
 
 record HangerTrackTarget(BlockPos rail, CatenarySpan.Head frame) {
     static final int INITIAL_HEIGHT = 4;
+    static final int MAX_REACH = 32;
     private static final double CURVE_REACH = 0.4375;
 
     @Nullable
@@ -46,6 +47,7 @@ record HangerTrackTarget(BlockPos rail, CatenarySpan.Head frame) {
     static TrackRay trace(Level level, Player player) {
         double reach = player.blockInteractionRange();
         if (!Double.isFinite(reach) || reach <= 0) return null;
+        reach = Math.min(reach, MAX_REACH);
         var eye = player.getEyePosition();
         var direction = player.calculateViewVector(player.getXRot(), player.getYRot());
         var end = eye.add(direction.scale(reach));

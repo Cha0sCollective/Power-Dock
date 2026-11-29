@@ -8,6 +8,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.fml.ModList;
 
 @EventBusSubscriber(modid = PowerDock.ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 final class PowerDockPonder implements PonderPlugin {
@@ -36,6 +37,8 @@ final class PowerDockPonder implements PonderPlugin {
         helper.forComponents(id("power_dock")).addStoryBoard("power_dock", DockingPonders::dock);
         helper.forComponents(id("rail_jumper")).addStoryBoard("rail_jumper", DockingPonders::deckJumper);
         helper.forComponents(id("flush_rail_jumper")).addStoryBoard("flush_rail_jumper", DockingPonders::flushJumper);
+        if (ModList.get().isLoaded("simulated"))
+            helper.forComponents(id("slip_ring")).addStoryBoard("slip_ring", SlipRingPonder::wiring);
     }
 
     private static ResourceLocation id(String path) {

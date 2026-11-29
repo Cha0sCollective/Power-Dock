@@ -10,8 +10,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.BlockSnapshot;
-import net.neoforged.neoforge.event.EventHooks;
 import org.patryk3211.powergrid.electricity.GlobalElectricNetworks;
 import org.patryk3211.powergrid.electricity.base.TerminalBoundingBox;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint;
@@ -24,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 final class FrameWiring {
     static final int FIRST_CONNECTOR = 4;
@@ -92,21 +91,24 @@ final class FrameWiring {
         return false;
     }
 
-    boolean placed(ServerLevel level, Player player, CatenaryHangerBlockEntity hanger, HangerFrame.Member part) {
+    boolean fitsAt(ServerLevel level, Player player, CatenaryHangerBlockEntity hanger, HangerFrame.Member part) {
         var offset = Vec3.atLowerCornerOf(hanger.getBlockPos());
-        var box = TubeFitting.bounds(part).move(offset).deflate(.0001);
-        var normal = part.axis();
-        var side = Direction.getNearest(normal.x, normal.y, normal.z);
-        for (var cell : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
-                BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
-            var cellBox = new AABB(cell).move(offset.scale(-1));
-            if (!overlap(part, boxBody(cellBox))) continue;
+        var edit = player == null ? null : new HangerEditPermissions(level, player);
+        return allCells(offset, part, cell -> {
             if (!level.hasChunkAt(cell) || level.isOutsideBuildHeight(cell)) return false;
             var state = level.getBlockState(cell);
             if (!cell.equals(hanger.getBlockPos()) && !cell.equals(hanger.headPosition())
                     && state.getCollisionShape(level, cell).toAabbs().stream().anyMatch(b -> overlap(part, boxBody(b.move(cell).move(offset.scale(-1)))))) return false;
-            if (player != null && (!level.mayInteract(player, cell) || !player.mayBuild()
-                    || EventHooks.onBlockPlace(player, BlockSnapshot.create(level.dimension(), level, cell), side))) return false;
+            return edit == null || edit.cell(cell, Direction.UP);
+        });
+    }
+
+    static boolean allCells(Vec3 offset, HangerFrame.Member part, Predicate<BlockPos> allowed) {
+        var box = TubeFitting.bounds(part).move(offset).deflate(.0001);
+        for (var cell : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
+                BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+            var cellBox = new AABB(cell).move(offset.scale(-1));
+            if (overlap(part, boxBody(cellBox)) && !allowed.test(cell)) return false;
         }
         return true;
     }
@@ -128,9 +130,9 @@ final class FrameWiring {
             }
             newEnds.put(index, TubeFitting.terminal(part, index).getOrigin().add(origin));
             if (!part.equals(before.get(index))) {
-                if (!placed(level, player, hanger, part)) return reject(index);
+                if (!fitsAt(level, player, hanger, part)) return reject(index);
                 var old = before.get(index);
-                if (old != null && !placed(level, player, hanger, old)) return reject(index);
+                if (old != null && !fitsAt(level, player, hanger, old)) return reject(index);
             }
             if (index>=FIRST_CONNECTOR) {
                 for (var other : fitted.values()) if (overlap(other, part)) return reject(index);
@@ -138,7 +140,7 @@ final class FrameWiring {
             }
         }
         for (var entry : before.entrySet()) {
-            if (!newEnds.containsKey(entry.getKey()) && !placed(level, player, hanger, entry.getValue())) return reject(entry.getKey());
+            if (!newEnds.containsKey(entry.getKey()) && !fitsAt(level, player, hanger, entry.getValue())) return reject(entry.getKey());
         }
         var companion = SableCompanion.INSTANCE;
         for (int index = 0;index<hanger.terminalCount();index++) {

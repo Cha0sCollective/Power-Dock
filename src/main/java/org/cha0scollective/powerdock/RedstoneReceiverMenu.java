@@ -1,5 +1,6 @@
 package org.cha0scollective.powerdock;
 
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
@@ -8,39 +9,46 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 import javax.annotation.Nullable;
 
-final class PantographReceiverMenu extends AbstractContainerMenu {
+final class RedstoneReceiverMenu extends AbstractContainerMenu {
     static final int FIRST_X = 69;
     static final int SECOND_X = 91;
     static final int FREQUENCY_Y = 43;
     static final int INVENTORY_Y = 102;
     static final int APPLY = 0;
     static final int CLEAR = 1;
+    static final int CHANGE_MODE = 2;
+    private static final int NO_MODE = -1, STEADY = 0, TOGGLE = 1;
     private static final int FREQUENCY_SLOTS = 2;
 
-    @Nullable private final PantographBlockEntity pickup;
+    @Nullable private final RedstoneReceiver receiver;
+    private final DataSlot mode = DataSlot.standalone();
     private final SimpleContainer draft = new SimpleContainer(FREQUENCY_SLOTS);
 
-    static void open(ServerPlayer player, PantographBlockEntity pickup) {
+    static void open(ServerPlayer player, RedstoneReceiver receiver) {
         if (player.isSpectator()) return;
-        player.openMenu(new SimpleMenuProvider((id, inventory, ignored) -> new PantographReceiverMenu(id, inventory, pickup),
-                Component.translatable("gui.powerdock.pantograph_receiver")));
+        player.openMenu(new SimpleMenuProvider((id, inventory, ignored) -> new RedstoneReceiverMenu(id, inventory, receiver),
+                Component.translatable("gui.powerdock.redstone_receiver", receiver.owner.getBlockState().getBlock().getName())));
     }
 
-    PantographReceiverMenu(int id, Inventory inventory) {
+    RedstoneReceiverMenu(int id, Inventory inventory) {
         this(id, inventory, null);
     }
 
-    PantographReceiverMenu(int id, Inventory inventory, @Nullable PantographBlockEntity pickup) {
-        super(PowerDock.PANTOGRAPH_RECEIVER_MENU.get(), id);
-        this.pickup = pickup;
-        if (pickup != null) {
-            draft.setItem(0, pickup.receiverItem(true));
-            draft.setItem(1, pickup.receiverItem(false));
+    RedstoneReceiverMenu(int id, Inventory inventory, @Nullable RedstoneReceiver receiver) {
+        super(PowerDock.RECEIVER_MENU.get(), id);
+        this.receiver = receiver;
+        mode.set(NO_MODE);
+        if (receiver != null && receiver.supportsToggle()) mode.set(receiver.toggleMode() ? TOGGLE : STEADY);
+        addDataSlot(mode);
+        if (receiver != null) {
+            draft.setItem(0, receiver.item(true));
+            draft.setItem(1, receiver.item(false));
         }
         addSlot(new FrequencySlot(0, FIRST_X));
         addSlot(new FrequencySlot(1, SECOND_X));
@@ -54,14 +62,22 @@ final class PantographReceiverMenu extends AbstractContainerMenu {
         }
     }
 
+    boolean hasMode() {
+        return mode.get() != NO_MODE;
+    }
+
+    boolean toggleMode() {
+        return mode.get() == TOGGLE;
+    }
+
     @Override
     public boolean stillValid(Player player) {
         if (player.level().isClientSide) return true;
-        if (pickup == null || pickup.isRemoved() || pickup.isChunkUnloaded()
-                || pickup.getLevel() != player.level() || player.isSpectator()) return false;
-        var pos = pickup.getBlockPos();
+        if (receiver == null || receiver.owner.isRemoved() || receiver.owner.isChunkUnloaded()
+                || receiver.owner.getLevel() != player.level() || player.isSpectator()) return false;
+        var pos = receiver.owner.getBlockPos();
         var level = player.level();
-        return level.hasChunkAt(pos) && level.getBlockEntity(pos) == pickup
+        return level.hasChunkAt(pos) && level.getBlockEntity(pos) == receiver.owner
                 && level.mayInteract(player, pos) && player.canInteractWithBlock(pos, 1);
     }
 
@@ -93,13 +109,23 @@ final class PantographReceiverMenu extends AbstractContainerMenu {
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (!stillValid(player)) return false;
+        if (id == CHANGE_MODE && receiver != null && receiver.supportsToggle()) {
+            mode.set(toggleMode() ? STEADY : TOGGLE);
+            broadcastChanges();
+            return true;
+        }
         if (id == CLEAR) {
             draft.clearContent();
             broadcastChanges();
             return true;
         }
-        if (id == APPLY && pickup != null) {
-            pickup.configureReceiver(draft.getItem(0), draft.getItem(1));
+        if (id == APPLY && receiver != null) {
+            if (!(player instanceof ServerPlayer editor)
+                    || !new HangerEditPermissions(editor.serverLevel(), editor).cell(receiver.owner.getBlockPos(), Direction.UP)) {
+                player.displayClientMessage(Component.translatable("message.powerdock.receiver_edit_protected"), true);
+                return false;
+            }
+            receiver.configure(draft.getItem(0), draft.getItem(1), toggleMode());
             return true;
         }
         return false;

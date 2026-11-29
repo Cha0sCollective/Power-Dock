@@ -27,7 +27,22 @@ Use Crafter Slot Covers for the two blank slots in a full grid, everything folds
 2. Power both docks with redstone and bring them together slowly. When docking two ships, match their speed before closing the gap. The arms extend when the faces are less than one block apart. The amber lamps light and the comparators output 15 when the circuit closes.
 3. Cut redstone to either dock in a pair to disconnect its power and retract its arms. The craft separates when its last dock pair is released.
 
+Sneak-right-click a **Power Dock** or **Pin Dock** with an empty hand to open its receiver. Copy the two items from a transmitting Create Redstone Link into the slots in the same order. Choose a mode and select **Apply**.
+
+- **Steady** (default) works with a lever. Switch it on to arm the dock and off to release.
+- **Toggle** works with a button. Press once to arm and again to release. Each dock remembers its own state when the world reloads.
+
+Both halves must be armed to connect. For one-button control, you can leave one half powered by a lever and use Toggle on the other. Leave direct redstone off on the half you want to release wirelessly. Select **Clear** and **Apply** to remove its frequency and reset its wireless state.
+
 A carrier can hold several Sable craft at once. Give each plane or supply pod its own dock and control the matching carrier dock with a separate redstone switch. For a craft with multiple dock pairs, match the spacing and orientation on both hulls so all the heads meet when the hulls line up.
+
+### Swivel bearing slip ring
+
+Craft one Slip Ring Kit with a Create Shaft in the center, an Iron Sheet on each side, and Power Grid Copper Wire above and below.
+
+With Create Simulated installed, right-click a Swivel Bearing with the Slip Ring Kit. Wire the pair nearest the shaft to your fixed circuit and the pair nearest the moving face to a device on the structure you plan to assemble. Aim at a post with a Power Grid wire to see its polarity. You can wire all four posts before assembly. The moving pair goes with the structure when the bearing assembles and comes back with its wires when you disassemble it.
+
+Hover over the kit in your inventory and hold the Ponder key (W by default) to see both pairs wired before the bearing makes a full turn.
 
 ### Loconautics trains
 
@@ -54,9 +69,11 @@ Craft two Deck Rail Jumpers with a Copper Cord between two Power Grid Sockets an
 
 Craft two Catenary Hangers with a Copper Sheet between two Iron Sheets and a Power Grid Socket below the Copper Sheet. Craft a Pantograph with a Brass Casing between two Iron Sheets, a Copper Sheet above the casing, and a Power Grid Socket below it.
 
-Hold a Catenary Hanger, aim at a Create rail, and right-click. The hanger starts four blocks above the rail. You can aim at a straight section or partway through a curve or incline. Space hangers along bends and climbs so the wires have visible supports.
+Hold a Catenary Hanger, aim at a Create rail, and right-click. Aim from within your normal block reach, up to 32 blocks. The hanger starts four blocks above the rail. You can aim at a straight section or partway through a curve or incline. Space hangers along bends and climbs so the wires have visible supports.
 
 Hold Power Grid **Copper Wire** and sneak-right-click two hangers to preview both wires. If the track forks, sneak-right-click a rail on the branch you want. The on-screen prompt shows your selection, and the preview stays visible while you hold the wire. Sneak-right-click the second hanger again to confirm, or sneak-right-click into the air away from the track to cancel. Each span can follow up to 64 blocks of track. A hanger can feed multiple branches, and you can link back to an existing hanger to close a loop.
+
+On servers with OPAC or AeroClaims, wiring a raised feeder needs build permission at both the visible head and its anchor. Changing a mount or its clearance also needs build permission at the rail and wherever the frame or its wiring moves. To add, cut, or raise a span, load the section you want to change and make sure you can build at both hangers and along the affected track and overhead wires.
 
 Look for the amber rail outline beneath a hanger. Sneak-right-click that rail with an empty hand to open its settings. Set the clear width from 3 to 13 blocks and the wire height from 4 to 12 blocks above the rail. The terminal box, crossbeam, and ceramic mounts move together. Use the arrows in the settings to highlight one span, then choose **Cut highlighted span** and confirm it.
 
@@ -78,7 +95,7 @@ Fit a **Pantograph** on the roof of a Sable carriage. Place it while facing alon
 
 Loconautics can move an unattended scheduled train through unloaded chunks in ghost mode. With Loconautics station chunk loading enabled, the pantograph can pick up power again when the train reloads at a scheduled stop under a live overhead line.
 
-For cab control, sneak-right-click the pantograph with an empty hand to open its receiver. Copy the two items from a transmitting **Create Redstone Link** into the matching slots in the same order, then select **Apply**. A powered link raises the pickup and turning the link off lowers it. A manual click still works and lasts until the signal changes. Select **Clear** and **Apply** to remove the binding.
+For cab control, sneak-right-click the pantograph with an empty hand to open its receiver. Copy the two items from a transmitting **Create Redstone Link** into the matching slots in the same order, then select **Apply**. Saving or clearing the frequency requires build permission at the pantograph. A powered link raises the pickup and turning the link off lowers it. A manual click still works and lasts until the signal changes. Select **Clear** and **Apply** to remove the binding.
 
 ## Pin Dock
 
@@ -97,7 +114,7 @@ To join the wired networks, connect a CC:Tweaked wired modem or network cable di
 | `getState()` | Returns `disarmed`, `armed`, `aligning`, or `docked`. |
 | `setArmed(true)` | Arms this dock under computer control. The other dock must also be armed. |
 | `release()` or `setArmed(false)` | Opens this pair and keeps this dock disarmed until you re-arm it or return to redstone control. |
-| `useRedstone()` | Hands control back to the dock's redstone input. By default, both kinds of dock start in redstone mode. |
+| `useRedstone()` | Hands control back to direct redstone and the dock's Redstone Link receiver. By default, both kinds of dock start in redstone mode. |
 | `getContactCount()` | Returns `2` on a Power Dock or `9` on a Pin Dock. |
 | `getVoltage(pin, reference)` | Returns signed voltage from the chosen reference to the pin, or `nil` when they share no solved circuit. The default reference is `9` (Common) on a Pin Dock and `2` (Negative) on a Power Dock. |
 

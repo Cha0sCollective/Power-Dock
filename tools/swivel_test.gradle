@@ -1,0 +1,14 @@
+// Run with -I tools/swivel_test.gradle -PsimulatedJar=<path to the Simulated jar> runGameTestServer.
+gradle.afterProject { project, state ->
+    if (!project.plugins.hasPlugin('net.neoforged.moddev')) return
+    def simulated = project.files(project.property('simulatedJar'))
+    project.dependencies.add('gameTestCompileOnly', simulated)
+    project.dependencies.add('runtimeOnly', simulated)
+    project.sourceSets.gameTest.java.setSrcDirs(['src/swivelGameTest/java'])
+    project.sourceSets.gameTest.java.destinationDirectory.set(project.layout.buildDirectory.dir('classes/java/swivelGameTest'))
+    project.neoForge.runs.gameTestServer {
+        gameDirectory.set(project.layout.buildDirectory.dir('swivel-test'))
+        programArguments.set(['--world', "fixture-${System.currentTimeMillis()}".toString()])
+    }
+    project.tasks.named('resetDockingFixture') { enabled = false }
+}

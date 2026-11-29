@@ -1,18 +1,19 @@
 package org.cha0scollective.powerdock;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.function.Supplier;
@@ -23,6 +24,7 @@ public final class PowerDock {
     static boolean computerCraft;
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(ID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ID);
+    private static final DeferredRegister<CreativeModeTab> CREATIVE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, ID);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, ID);
@@ -30,8 +32,8 @@ public final class PowerDock {
     static final Supplier<EntityType<ClippedLeadEntity>> CLIPPED_LEAD = ENTITIES.register("clipped_lead",
             () -> EntityType.Builder.<ClippedLeadEntity>of(ClippedLeadEntity::new, MobCategory.MISC)
                     .sized(.1f, .1f).clientTrackingRange(8).updateInterval(Integer.MAX_VALUE).build("powerdock:clipped_lead"));
-    static final Supplier<MenuType<PantographReceiverMenu>> PANTOGRAPH_RECEIVER_MENU =
-            MENUS.register("pantograph_receiver", () -> new MenuType<>(PantographReceiverMenu::new, FeatureFlags.DEFAULT_FLAGS));
+    static final Supplier<MenuType<RedstoneReceiverMenu>> RECEIVER_MENU =
+            MENUS.register("pantograph_receiver", () -> new MenuType<>(RedstoneReceiverMenu::new, FeatureFlags.DEFAULT_FLAGS));
     static final Supplier<MenuType<HangerSettingsMenu>> HANGER_SETTINGS_MENU =
             MENUS.register("hanger_settings", () -> new MenuType<>(HangerSettingsMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
@@ -82,22 +84,27 @@ public final class PowerDock {
         BLOCK_ENTITIES.register(modBus);
         MENUS.register(modBus);
         ENTITIES.register(modBus);
-        var item = ITEMS.registerSimpleBlockItem("power_dock", DOCK);
+        var kit = ITEMS.register("slip_ring", () -> new SwivelSlipRing.Kit(new Item.Properties()));
+        var dockItem = ITEMS.registerSimpleBlockItem("power_dock", DOCK);
         var pinItem = ITEMS.registerSimpleBlockItem("pin_dock", PIN_DOCK);
         var jumperItem = ITEMS.registerSimpleBlockItem("rail_jumper", RAIL_JUMPER);
         var flushJumperItem = ITEMS.registerSimpleBlockItem("flush_rail_jumper", FLUSH_RAIL_JUMPER);
-        var hanger = ITEMS.register("catenary_hanger", () -> new CatenaryHangerItem(new Item.Properties()));
-        var pantograph = ITEMS.registerSimpleBlockItem("pantograph", PANTOGRAPH);
-        modBus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.REDSTONE_BLOCKS) {
-                event.accept(item.get());
-                event.accept(pinItem.get());
-                event.accept(jumperItem.get());
-                event.accept(flushJumperItem.get());
-                event.accept(hanger.get());
-                event.accept(pantograph.get());
-            }
-        });
+        var hangerItem = ITEMS.register("catenary_hanger", () -> new CatenaryHangerItem(new Item.Properties()));
+        var pantographItem = ITEMS.registerSimpleBlockItem("pantograph", PANTOGRAPH);
+        CREATIVE_TABS.register("main", () -> CreativeModeTab.builder()
+                .title(Component.translatable("itemGroup.powerdock"))
+                .icon(() -> new ItemStack(dockItem.get()))
+                .displayItems((parameters, output) -> {
+                    output.accept(dockItem.get());
+                    output.accept(pinItem.get());
+                    output.accept(jumperItem.get());
+                    output.accept(flushJumperItem.get());
+                    output.accept(hangerItem.get());
+                    output.accept(pantographItem.get());
+                    if (ModList.get().isLoaded("simulated")) output.accept(kit.get());
+                })
+                .build());
+        CREATIVE_TABS.register(modBus);
         modBus.addListener(HangerRailControls::registerPayloads);
         modBus.addListener(CatenaryWireUse::registerPayloads);
         modBus.addListener(CatenaryWireSync::registerPayloads);

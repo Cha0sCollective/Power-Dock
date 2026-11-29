@@ -1,0 +1,45 @@
+// Run with -I tools/clipped_lead_claims.gradle -PclaimTestMods=<mods directory>
+// -PclaimProvider=opac (or aeroclaims) runGameTestServer. Supply both test jars.
+// Add -PfeederSpanClaims=true for raised feeder and cross-claim span checks.
+// The dedicated server uses build/<suite>/<provider>/eula.txt.
+gradle.afterProject { project, state ->
+    if (!project.plugins.hasPlugin('net.neoforged.moddev')) return
+    def provider = project.property('claimProvider')
+    if (!(provider in ['opac', 'aeroclaims'])) throw new GradleException('Choose opac or aeroclaims.')
+    def mods = project.fileTree(project.property('claimTestMods')) {
+        include 'aeroclaims-*.jar', 'open-parties-and-claims-*.jar'
+    }
+    def feederSpans = project.hasProperty('feederSpanClaims')
+    def suite = feederSpans ? 'feeder-span-permissions' : 'clipped-lead-permissions'
+    def directory = project.layout.buildDirectory.dir("${project.findProperty('claimTestRoot') ?: suite}/${provider}")
+    project.dependencies.add('gameTestCompileOnly', mods)
+    project.dependencies.add('runtimeOnly', provider == 'opac' ? mods.matching { exclude 'aeroclaims-*.jar' } : mods)
+    project.sourceSets.gameTest.java.srcDir('src/claimGameTest/java')
+    project.sourceSets.gameTest.java.include(feederSpans ? '**/FeederSpanClaimGameTest.java' : '**/ClippedLeadClaimGameTest.java')
+    project.sourceSets.gameTest.java.destinationDirectory.set(project.layout.buildDirectory.dir("classes/java/${suite}"))
+    project.tasks.named('resetDockingFixture') { enabled = false }
+    project.neoForge.runs.gameTestServer {
+        type = 'server'
+        gameDirectory.set(directory)
+        programArguments.set(['nogui', '--world', 'fixture-world'])
+        systemProperty 'neoforge.enableGameTest', 'true'
+        systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_tests'
+        systemProperty(feederSpans ? 'powerdock.test.feederSpanClaim' : 'powerdock.test.clippedLeadClaim', provider)
+    }
+    project.tasks.named('runGameTestServer') {
+        doFirst {
+            def propertiesFile = directory.get().file('server.properties').asFile
+            if (!propertiesFile.exists()) {
+                propertiesFile.parentFile.mkdirs()
+                propertiesFile.text = 'server-ip=127.0.0.1\nserver-port=0\nspawn-protection=0\nview-distance=3\nsimulation-distance=3\n'
+            }
+        }
+        doLast {
+            def log = directory.get().file('logs/latest.log').asFile.text
+            def markers = feederSpans ? ['CONFIG_PERMISSIONS_PASS', 'RAIL_REACH_PASS', 'RAISED_HEAD_CLAIM_PASS', 'CROSS_CLAIM_SPAN_PASS'] : ['CLIPPED_REFUND_AND_EVENTS_PASS', 'CLIPPED_LEAD_CLAIM_PASS']
+            if (!markers.every { log.contains("${it} ${provider}") }) {
+                throw new GradleException("Missing successful ${provider} permission test. See the dedicated server log.")
+            }
+        }
+    }
+}

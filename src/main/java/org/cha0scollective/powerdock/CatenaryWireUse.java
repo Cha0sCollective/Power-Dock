@@ -2,6 +2,7 @@ package org.cha0scollective.powerdock;
 
 import com.simibubi.create.content.trains.track.ITrackBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -178,7 +179,7 @@ final class CatenaryWireUse {
             SERVER_PREVIEWS.remove(player);
             if (data.getBoolean("Unlink")) {
                 var lines = CatenaryLines.get(server);
-                if (lines.attached(clicked).stream().anyMatch(link -> !server.mayInteract(player, link.opposite(clicked)))) {
+                if (!lines.mayUnlinkAll(server, player, clicked)) {
                     saveSelection(item, root, new CompoundTag());
                     report(player, "protected_span");
                     return;
@@ -202,7 +203,8 @@ final class CatenaryWireUse {
             return;
         }
         List<BlockPos> waypoints = Arrays.stream(data.getLongArray("Waypoints")).limit(MAX_WAYPOINTS).mapToObj(BlockPos::of).toList();
-        if (waypoints.stream().anyMatch(pos -> !server.hasChunkAt(pos) || !server.mayInteract(player, pos))) {
+        var waypointPermissions = new HangerEditPermissions(server, player);
+        if (waypoints.stream().anyMatch(pos -> !waypointPermissions.cell(pos, Direction.UP))) {
             clearPreview(player, data);
             saveSelection(item, root, data);
             report(player, "invalid_route");
@@ -233,6 +235,12 @@ final class CatenaryWireUse {
                 && pending.revision == lines.layoutRevision()
                 && pending.route.trackPath().equals(plan.route().trackPath())
                 && pending.route.points().equals(plan.route().points())) {
+            if (!lines.mayEdit(server, player, List.of(), List.of(plan.span(pending.span)))) {
+                clearPreview(player, data);
+                saveSelection(item, root, data);
+                report(player, "protected_span");
+                return;
+            }
             plan.commit(pending.span);
             saveSelection(item, root, new CompoundTag());
             SERVER_PREVIEWS.remove(player);

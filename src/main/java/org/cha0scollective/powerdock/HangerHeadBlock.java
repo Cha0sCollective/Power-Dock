@@ -3,6 +3,8 @@ package org.cha0scollective.powerdock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -34,6 +36,14 @@ final class HangerHeadBlock extends BaseEntityBlock {
     }
 
     @Override
+    public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player, boolean harvest, FluidState fluid) {
+        if (level.getBlockEntity(anchor(pos, state)) instanceof CatenaryHangerBlockEntity hanger) {
+            return hanger.removingFor(player, () -> super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid));
+        }
+        return super.onDestroyedByPlayer(state, level, pos, player, harvest, fluid);
+    }
+
+    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(ANCHOR);
     }
@@ -60,7 +70,7 @@ final class HangerHeadBlock extends BaseEntityBlock {
         if (!level.isClientSide && !replacement.is(this)) {
             var base = anchor(pos, state);
             if (level.getBlockEntity(base) instanceof CatenaryHangerBlockEntity hanger && !hanger.isRemoved()
-                    && pos.equals(hanger.headPosition())) level.destroyBlock(base, true);
+                    && pos.equals(hanger.headPosition())) level.destroyBlock(base, hanger.dropsOnBreak());
         }
         super.onRemove(state, level, pos, replacement, moved);
     }

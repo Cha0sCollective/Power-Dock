@@ -212,11 +212,9 @@ final class CatenaryRenderer {
         }
 
         private CatenarySpan.Head crossover(CatenarySpan.Head joint, CatenarySpan.Head neighbour, Vec3 origin) {
-            var travel = neighbour.center().subtract(joint.center());
-            var near = joint.center().add(travel.normalize().scale(Math.min(0.125, travel.length() / 3)));
-            var trim = new CatenarySpan.Head(near, joint.across());
-            bridge(trim.supply().subtract(origin), joint.returnWire().subtract(origin), 0.22);
-            bridge(trim.returnWire().subtract(origin), joint.supply().subtract(origin), 0.34);
+            var trim = joint.crossoverTrim(neighbour);
+            bridge(trim.supply().subtract(origin), joint.returnWire().subtract(origin), CatenarySpan.SUPPLY_BRIDGE_HEIGHT);
+            bridge(trim.returnWire().subtract(origin), joint.supply().subtract(origin), CatenarySpan.RETURN_BRIDGE_HEIGHT);
             return trim;
         }
 

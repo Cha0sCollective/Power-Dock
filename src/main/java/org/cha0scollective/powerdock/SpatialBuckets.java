@@ -2,7 +2,6 @@ package org.cha0scollective.powerdock;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.SectionPos;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
@@ -21,8 +20,8 @@ final class SpatialBuckets<T> {
     private long nextOrder;
 
     Entry<T> add(AABB bounds, T value) {
-        int shift = cells(bounds, FINE_SHIFT) <= MAX_CELLS ? FINE_SHIFT
-                : cells(bounds, COARSE_SHIFT) <= MAX_CELLS ? COARSE_SHIFT : 0;
+        if (!finite(bounds)) return new Entry<>(bounds, value, -1, nextOrder++);
+        int shift = small(bounds, FINE_SHIFT) ? FINE_SHIFT : small(bounds, COARSE_SHIFT) ? COARSE_SHIFT : 0;
         var entry = new Entry<>(bounds, value, shift, nextOrder++);
         if (shift == 0) oversized.add(entry);
         else {
@@ -33,12 +32,13 @@ final class SpatialBuckets<T> {
     }
 
     void remove(Entry<T> entry) {
+        if (entry.shift < 0) return;
         if (entry.shift == 0) oversized.remove(entry);
         else {
             var buckets = entry.shift == FINE_SHIFT ? fine : coarse;
             visit(entry.bounds, entry.shift, key -> {
                 var entries = buckets.get(key);
-                if (entries.remove(entry) && entries.isEmpty()) buckets.remove(key);
+                if (entries != null && entries.remove(entry) && entries.isEmpty()) buckets.remove(key);
             });
         }
     }
@@ -47,10 +47,10 @@ final class SpatialBuckets<T> {
         fine.clear();
         coarse.clear();
         oversized.clear();
-        nextOrder = 0;
     }
 
     List<T> find(AABB bounds) {
+        if (!finite(bounds)) return List.of();
         var hits = new ArrayList<Entry<T>>();
         find(fine, bounds, FINE_SHIFT, hits);
         find(coarse, bounds, COARSE_SHIFT, hits);
@@ -65,6 +65,17 @@ final class SpatialBuckets<T> {
     private static <T> void find(Long2ObjectOpenHashMap<List<Entry<T>>> buckets, AABB bounds, int shift,
                                  List<Entry<T>> hits) {
         if (buckets.isEmpty()) return;
+        if (!small(bounds, shift)) {
+            // Inspect occupied buckets once instead of walking empty space between distant corners.
+            for (var bucket : buckets.long2ObjectEntrySet()) {
+                for (var entry : bucket.getValue()) {
+                    var box = entry.bounds;
+                    long first = SectionPos.asLong(cell(box.minX, shift), cell(box.minY, shift), cell(box.minZ, shift));
+                    if (bucket.getLongKey() == first && overlap(box, bounds)) hits.add(entry);
+                }
+            }
+            return;
+        }
         visit(bounds, shift, key -> {
             var entries = buckets.get(key);
             if (entries == null) return;
@@ -84,10 +95,17 @@ final class SpatialBuckets<T> {
                 && first.minZ <= second.maxZ && first.maxZ >= second.minZ;
     }
 
-    private static long cells(AABB bounds, int shift) {
-        return (cell(bounds.maxX, shift) - cell(bounds.minX, shift) + 1L)
-                * (cell(bounds.maxY, shift) - cell(bounds.minY, shift) + 1L)
-                * (cell(bounds.maxZ, shift) - cell(bounds.minZ, shift) + 1L);
+    private static boolean finite(AABB bounds) {
+        return Double.isFinite(bounds.minX) && Double.isFinite(bounds.maxX)
+                && Double.isFinite(bounds.minY) && Double.isFinite(bounds.maxY)
+                && Double.isFinite(bounds.minZ) && Double.isFinite(bounds.maxZ);
+    }
+
+    private static boolean small(AABB bounds, int shift) {
+        long x = (long) cell(bounds.maxX, shift) - cell(bounds.minX, shift) + 1;
+        long y = (long) cell(bounds.maxY, shift) - cell(bounds.minY, shift) + 1;
+        long z = (long) cell(bounds.maxZ, shift) - cell(bounds.minZ, shift) + 1;
+        return x <= MAX_CELLS && y <= MAX_CELLS && z <= MAX_CELLS && x * y * z <= MAX_CELLS;
     }
 
     private static void visit(AABB bounds, int shift, LongConsumer handle) {
@@ -100,7 +118,7 @@ final class SpatialBuckets<T> {
                     handle.accept(SectionPos.asLong(x, y, z));
     }
 
-    private static int cell(double coordinate, int shift) { return Mth.floor(coordinate) >> shift; }
+    private static int cell(double coordinate, int shift) { return (int) Math.floor(coordinate) >> shift; }
 
     record Entry<T>(AABB bounds, T value, int shift, long order) {}
 }

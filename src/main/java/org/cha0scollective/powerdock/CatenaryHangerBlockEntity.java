@@ -5,9 +5,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -25,12 +28,15 @@ import org.patryk3211.powergrid.electricity.wire.powercord.CordEntity;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 
 public final class CatenaryHangerBlockEntity extends ElectricBlockEntity implements IElectric {
     private int height = 7;
     private int width = 7;
     private int headOffset;
+    private boolean suppressBreakDrops;
+
     @Nullable private BlockPos previous;
     @Nullable private BlockPos next;
     private boolean incomingManaged;
@@ -85,6 +91,13 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         if (index >= 2) return wiring.terminal(frame(), index);
         if (mount == null) return CatenaryBlock.hangerPost(state.getValue(BlockStateProperties.HORIZONTAL_FACING), index);
         return headOffset == 0 ? mount.post(index) : mount.post(index).offset(0, headOffset, 0);
+    }
+
+    @Override
+    public InteractionResult onWire(BlockState state, UseOnContext context) {
+        if (!FeederWirePermissions.maySelect(context.getLevel(), context.getPlayer(), context.getItemInHand(), worldPosition))
+            return InteractionResult.FAIL;
+        return IElectric.super.onWire(state, context);
     }
 
     @Override
@@ -150,7 +163,10 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
     private boolean moveHead(ServerLevel server, int offset, @Nullable Player player) {
         var target = worldPosition.above(offset);
         var old = headPosition();
-        if (player != null && (!server.mayInteract(player, old) || !server.mayInteract(player, target))) return false;
+        if (player != null) {
+            var edit = new HangerEditPermissions(server, player);
+            if (!edit.endpoint(worldPosition) || !edit.cell(target, net.minecraft.core.Direction.UP)) return false;
+        }
         if (offset != 0 && !ownsHead(server, target)) {
             if (server.isOutsideBuildHeight(target) || !server.getBlockState(target).isAir()
                     || !server.setBlock(target, PowerDock.HANGER_HEAD.get().stateForOffset(offset), Block.UPDATE_ALL)) return false;
@@ -214,6 +230,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         if (current==null || !(level instanceof ServerLevel server)) return false;
         boolean keepLegacyLayout = legacySupportLayout && support.kind() == nextStyle.kind();
         var proposed = layout(current, nextStyle, clipped.mask(), keepLegacyLayout);
+        if (!mayChangeFrame(server, player, proposed)) return false;
         if (!clipped.fits(this,proposed,player) || !wiring.validate(this,proposed,Vec3.ZERO,player)) return false;
         boolean circuitChanged=support.terminals()!=nextStyle.terminals();
         support = nextStyle;
@@ -258,11 +275,20 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
             var shift=new Vec3(0,mount==null ? 0 : offsetAtHeight(updatedHeight)-headOffset,0);
             var proposed=layout(new HangerFixture(old.wireCenter().add(0,delta,0),old.contactSpacing(),
                     old.housing().add(shift),old.railY(),updatedWidth),support);
-            if(!clipped.fits(this,proposed,player) || !wiring.validate(this,proposed,shift,player)) return false;
+            if (player != null && !mayChangeFrame(server, player, proposed)) return false;
+            if(!clipped.fits(this,proposed,player) || !wiring.validate(this,proposed,shift,player)) {
+                if (player != null) player.displayClientMessage(Component.translatable("message.powerdock.hanger_blocked"), true);
+                return false;
+            }
         }
         if (updatedHeight != height && level instanceof ServerLevel server) {
-            if (mount != null && !moveHead(server, offsetAtHeight(updatedHeight), player)) return false;
-            CatenaryLines.get(server).resize(server, worldPosition, updatedHeight);
+            var lines = CatenaryLines.get(server);
+            var conflict = lines.resize(server, worldPosition, updatedHeight, player,
+                    () -> mount == null || moveHead(server, offsetAtHeight(updatedHeight), player));
+            if (conflict != null) {
+                if (player != null) player.displayClientMessage(Component.translatable(conflict), true);
+                return false;
+            }
         }
         height = updatedHeight;
         width = updatedWidth;
@@ -446,14 +472,47 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         wireHead = null;
     }
 
+    private boolean mayChangeFrame(ServerLevel server, Player player, @Nullable HangerFrame next) {
+        var current = frame();
+        var edit = new HangerEditPermissions(server, player);
+        if (edit.changedMembers(worldPosition, current == null ? List.of() : current.members,
+                next == null ? List.of() : next.members)) return true;
+        player.displayClientMessage(Component.translatable("message.powerdock.hanger_edit_protected"), true);
+        return false;
+    }
+
+    boolean removingFor(Player player, BooleanSupplier removeBlock) {
+        if (level instanceof ServerLevel server && !mayChangeFrame(server, player, null)) return false;
+        if (level instanceof ServerLevel server && !CatenaryLines.get(server).mayUnlinkAll(server, player, worldPosition)) {
+            player.displayClientMessage(Component.translatable("message.powerdock.catenary_protected_span"), true);
+            return false;
+        }
+        boolean previous = suppressBreakDrops;
+        suppressBreakDrops |= player.isCreative();
+        try {
+            return removeBlock.getAsBoolean();
+        } finally {
+            suppressBreakDrops = previous;
+        }
+    }
+
+    boolean dropsOnBreak() { return !suppressBreakDrops; }
+
     @Override
     public void remove() {
         FrameInteraction.track(this,false);
         if (level instanceof ServerLevel server) {
-            clipped.broken(server);
+            clipped.broken(server, dropsOnBreak());
             if (headOffset != 0 && ownsHead(server, headPosition())) server.removeBlock(headPosition(), false);
-            if (!wiring.fittings().isEmpty()) Block.popResource(server,headPosition(),
-                    new ItemStack(ModdedBlocks.WIRE_CONNECTOR.get(), wiring.fittings().size()));
+            if (dropsOnBreak()) {
+                var item = ModdedBlocks.WIRE_CONNECTOR.asItem();
+                int remaining = wiring.fittings().size();
+                while (remaining > 0) {
+                    int count = Math.min(remaining, item.getDefaultMaxStackSize());
+                    Block.popResource(server, headPosition(), new ItemStack(item, count));
+                    remaining -= count;
+                }
+            }
             unlink();
         }
         else wireHead = null;

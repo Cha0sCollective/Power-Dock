@@ -1,6 +1,7 @@
 package org.cha0scollective.powerdock;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -88,7 +89,15 @@ final class HangerSettingsMenu extends AbstractContainerMenu {
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (hanger == null || !stillValid(player)) return false;
-        if (id == PREVIOUS_SPAN || id == NEXT_SPAN || id == CUT_SPAN) return selectSpan(player, id);
+        if (id == PREVIOUS_SPAN || id == NEXT_SPAN) return selectSpan(player, id);
+        if (!(player.level() instanceof ServerLevel level)) return false;
+        var edit = new HangerEditPermissions(level, player);
+        if (!edit.cell(rail, Direction.UP) || !edit.endpoint(hanger.getBlockPos())) {
+            pendingCut = null;
+            player.displayClientMessage(Component.translatable("message.powerdock.hanger_edit_protected"), true);
+            return false;
+        }
+        if (id == CUT_SPAN) return selectSpan(player, id);
         if (id >= 7 && id <= 14) {
             boolean changed = hanger.setSupport(hanger.support().change(id), player);
             broadcastChanges();
@@ -103,11 +112,9 @@ final class HangerSettingsMenu extends AbstractContainerMenu {
             case WIDEN -> nextWidth = Math.min(13, nextWidth + 2);
             default -> { return false; }
         }
-        if (!hanger.setClearance(nextHeight, nextWidth, player)) {
-            player.displayClientMessage(Component.translatable("message.powerdock.hanger_blocked"), true);
-        }
+        boolean changed = hanger.setClearance(nextHeight, nextWidth, player);
         broadcastChanges();
-        return true;
+        return changed;
     }
 
     private List<CatenaryLines.Link> spans() {
@@ -122,7 +129,8 @@ final class HangerSettingsMenu extends AbstractContainerMenu {
         if (id == CUT_SPAN) {
             if (index < 0 || !(player.level() instanceof ServerLevel level)) return false;
             var link = links.get(index);
-            if (!level.mayInteract(player, link.opposite(hanger.getBlockPos()))) {
+            if (!CatenaryLines.get(level).mayEdit(level, player, List.of(link), List.of())) {
+                pendingCut = null;
                 player.displayClientMessage(Component.translatable("message.powerdock.catenary_protected_span"), true);
                 return false;
             }
