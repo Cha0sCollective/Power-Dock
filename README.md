@@ -50,6 +50,8 @@ Use a **Single-Wire Catenary Hanger** from the Power Dock creative tab. Its insu
 
 Right-click a horizontal face of a bogey with the **Bogey Return Contact**. Wire its copper post to the motor’s negative terminal. Wire both pantograph posts to the matching motor terminals as usual. This lets the same locomotive use single-wire and two-wire sections. Place the last single-wire hanger and first two-wire hanger close together so the locomotive can coast across the section break.
 
+With WWPG 0.2.13 and Create: Electro Energetics 1.1.4 installed, a SimuRail 0.1.5 physics bogey can supply the single-wire return itself. Wire the pantograph's live post to motor positive and motor negative directly to an exposed side terminal on the bogey. Either PG insulated copper wire or a CEE copper wire spool works. Ground the generator's negative terminal with a PG Grounding Rod. This setup can run without a Bogey Return Contact.
+
 ### Physics trains
 
 This branch prototypes SimuRail alongside Loconautics. Install the train mod you want to play with and its required dependencies. You can use the same Power Dock jar with either mod or both together. CC: Tweaked is optional for wired data.
@@ -137,6 +139,8 @@ Use `-PloconauticsTestMods=/path/to/mods` to run the carriage tests with Loconau
 For the SimuRail prototype, build the jar once. Pass `-PpowerDockTestJar=/path/to/the.jar` to each `runGameTestServer` run to test the same binary. Use `-PsimurailTestMods=/path/to/mods` with SimuRail 0.1.5 and Simulated 1.3.2. Add `-PloconauticsTestMods=/path/to/mods` to load Loconautics 0.1.4BETA in the same server. Add `-PwithComputerCraft=true` to check packets across the jumpers. For Loconautics alone, use `-PloconauticsTestMods=/path/to/mods -PsingleWireTest`. For an ordinary Sable ship with neither train mod, use `-PtrainBaselineTest`.
 
 Add `-PtrainRouteTest` to the packaged-jar command with both train mod folders to run four focused checks. They cover a powered SimuRail turnout, an unloaded destination with bogey Force Loading off and on, and a SimuRail locomotive hauling a Loconautics carriage with automatic couplers and powered rail jumpers.
+
+To repeat the SimuRail ground comparison, pass `-PwwpgGroundTestMods=/path/to/wwpg-and-cee` along with `-PsimurailTestMods` and `-PpowerDockTestJar`. Put the WWPG 0.2.13 and CEE 1.1.4 runtime jars in the ground-test folder. Three tests check actual traction using PG wire, a CEE copper spool, and a Power Dock Bogey Return Contact.
 
 Run `python tools/test_dock_restart.py --sable 2.0.6` to test a clean restart and an abrupt stop after a saved checkpoint. The runner starts fresh server processes and keeps the disposable worlds and logs in `build/dock-restart`.
 

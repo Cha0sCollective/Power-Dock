@@ -14,6 +14,10 @@ def withComputerCraft = providers.gradleProperty('withComputerCraft').map { it.t
 def loconauticsTestMods = providers.gradleProperty('loconauticsTestMods').getOrNull()
 def simurailTestMods = providers.gradleProperty('simurailTestMods').getOrNull()
 def simurailSdk = providers.gradleProperty('simurailSdk').getOrNull()
+def wwpgGroundMods = providers.gradleProperty('wwpgGroundTestMods').getOrNull()
+if (wwpgGroundMods != null && simurailTestMods == null) {
+    throw new GradleException('The WWPG ground check needs SimuRail and Simulated test jars.')
+}
 def testJar = providers.gradleProperty('powerDockTestJar').getOrNull()
 def trainRoutes = providers.gradleProperty('trainRouteTest').isPresent()
 if (trainRoutes && (simurailTestMods == null || loconauticsTestMods == null)) {
@@ -37,9 +41,11 @@ if (lifecyclePhase != null && (!(lifecyclePhase in ['save-clean', 'save-abrupt',
 }
 def dockingTestRun = layout.buildDirectory.dir(catenaryRecovery != null ? "catenary-restart/${catenaryRecoveryRun}" :
         lifecyclePhase != null ? "dock-restart/${lifecycleRun}" :
+        wwpgGroundMods != null ? "wwpg-bogey-ground${testJar != null ? '-packaged' : ''}" :
         trainRoutes ? "train-route-tests${testJar != null ? '-packaged' : ''}" :
         "power-dock-test-${sableVersion}${loconauticsTestMods != null ? '-loconautics' : ''}${simurailTestMods != null ? '-simurail' : ''}${withComputerCraft ? '-cc' : ''}${testJar != null ? '-packaged' : ''}")
 def dockingTestLane = lifecyclePhase != null ? 'lifecycle' :
+        wwpgGroundMods != null ? 'wwpg-bogey-ground' :
         trainRoutes ? (withComputerCraft ? 'train-routes-cc' : 'train-routes') :
         simurailTestMods != null ? (loconauticsTestMods != null ? 'both-trains' : 'simurail') + (withComputerCraft ? '-cc' : '') :
         loconauticsTestMods != null ? (withComputerCraft ? 'loconautics-cc' : 'loconautics') :
@@ -70,6 +76,10 @@ sourceSets {
         if (trainRoutes) {
             java.srcDir 'src/mixedTrainGameTest/java'
             resources.srcDir 'src/mixedTrainGameTest/resources'
+        }
+        if (wwpgGroundMods != null) {
+            java.srcDir 'src/wwpgGroundGameTest/java'
+            resources.srcDir 'src/wwpgGroundGameTest/resources'
         }
     }
 }
@@ -115,6 +125,8 @@ neoForge {
             } else if (lifecyclePhase != null) {
                 systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_lifecycle_tests'
                 systemProperty 'powerdock.test.lifecyclePhase', lifecyclePhase
+            } else if (wwpgGroundMods != null) {
+                systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_wwpg_ground'
             } else if (trainRoutes) {
                 systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_train_routes'
             } else if (simurailTestMods != null) {
@@ -149,6 +161,14 @@ if (testJar != null) {
 }
 
 dependencies {
+    if (wwpgGroundMods != null) {
+        def groundMods = fileTree(wwpgGroundMods) {
+            include 'wwpg-*.jar', 'electroenergetics-*.jar'
+            exclude '*-sources.jar', '*-gametests.jar'
+        }
+        gameTestCompileOnly groundMods
+        runtimeOnly groundMods
+    }
     // Only the adapter links to SimuRail. Neither train mod is bundled or required by Power Dock.
     if (simurailSdk != null) {
         compileOnly files(simurailSdk)
