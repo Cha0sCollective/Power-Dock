@@ -64,7 +64,7 @@ final class UnloadedFeederLookup {
         var chunk = index.live.get(chunkPos.toLong());
         if (chunk != null) {
             var state = chunk.getBlockState(pos);
-            return state.is(PowerDock.CATENARY_HANGER.get()) || state.is(PowerDock.HANGER_HEAD.get());
+            return state.is(PowerDock.CATENARY_HANGER.get()) || state.is(PowerDock.SINGLE_HANGER.get()) || state.is(PowerDock.HANGER_HEAD.get());
         }
 
         var known = index.saved.get(chunkPos);

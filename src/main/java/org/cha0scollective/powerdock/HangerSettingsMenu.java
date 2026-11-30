@@ -34,6 +34,7 @@ final class HangerSettingsMenu extends AbstractContainerMenu {
     @Nullable private final CatenaryHangerBlockEntity hanger;
     private final BlockPos rail;
     @Nullable private ServerPlayer viewer;
+    private final DataSlot singleWire = DataSlot.standalone();
     private final DataSlot height = DataSlot.standalone();
     private final DataSlot width = DataSlot.standalone();
     private final DataSlot spanNumber = DataSlot.standalone();
@@ -61,6 +62,7 @@ final class HangerSettingsMenu extends AbstractContainerMenu {
         this.rail = rail;
         addDataSlot(height);
         addDataSlot(width);
+        addDataSlot(singleWire);
         addDataSlot(spanNumber);
         addDataSlot(spanCount);
         addDataSlot(confirmCut);
@@ -73,6 +75,7 @@ final class HangerSettingsMenu extends AbstractContainerMenu {
     boolean clippedFeed() { return feedPosts.get() == 2; }
     int rejected() { return rejected.get()-1; }
     int height() { return height.get(); }
+    boolean singleWire() { return singleWire.get() != 0; }
     int width() { return width.get(); }
     int spanNumber() { return spanNumber.get(); }
     int spanCount() { return spanCount.get(); }
@@ -181,6 +184,7 @@ final class HangerSettingsMenu extends AbstractContainerMenu {
             feedPosts.set(hanger.clipped.external ? 2 : style.terminals() ? 1 : 0);
             height.set(hanger.height());
             width.set(hanger.width());
+            singleWire.set(hanger.singleWire() ? 1 : 0);
         }
     }
 

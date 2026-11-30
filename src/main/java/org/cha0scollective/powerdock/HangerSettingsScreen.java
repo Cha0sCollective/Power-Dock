@@ -37,6 +37,7 @@ final class HangerSettingsScreen extends AbstractContainerScreen<HangerSettingsM
     private final Button[] controls = new Button[15];
     private Button sideButton, feedButton, cutButton;
     private FrameStyle lastPreview;
+    private boolean previewSingle;
     private int previewWidth, previewHeight;
     private HangerFrame preview;
 
@@ -60,7 +61,8 @@ final class HangerSettingsScreen extends AbstractContainerScreen<HangerSettingsM
         sideButton.visible = s.sided();
         sideButton.setMessage(Component.translatable(s.side() < 0 ? "gui.powerdock.mount_left" : "gui.powerdock.mount_right"));
         feedButton.visible = s.kind() != FrameStyle.Kind.FLOATING;
-        feedButton.setMessage(Component.translatable(menu.clippedFeed() ? "gui.powerdock.feed_clipped" : "gui.powerdock.feed_" + (s.terminals() ? "on" : "off")));
+        String feedLabel = menu.singleWire() ? "gui.powerdock.single_feed_" : "gui.powerdock.feed_";
+        feedButton.setMessage(Component.translatable(feedLabel + (menu.clippedFeed() ? "clipped" : s.terminals() ? "on" : "off")));
         cutButton.active = menu.spanCount() > 0;
         cutButton.setMessage(Component.translatable(menu.confirmingCut() ? "gui.powerdock.hanger_confirm_cut" : "gui.powerdock.hanger_cut_span"));
     }
@@ -93,14 +95,15 @@ final class HangerSettingsScreen extends AbstractContainerScreen<HangerSettingsM
         var selection = menu.spanCount() > 0 ? Component.translatable("gui.powerdock.hanger_span_of", menu.spanNumber(), menu.spanCount())
                 : Component.translatable("gui.powerdock.hanger_no_spans");
         graphics.drawCenteredString(font, selection, 81, 156, TEXT);
-        if (!style.equals(lastPreview) || menu.height() != previewHeight || menu.width() != previewWidth) {
+        if (!style.equals(lastPreview) || menu.height() != previewHeight || menu.width() != previewWidth || menu.singleWire() != previewSingle) {
             lastPreview = style;
             previewHeight = menu.height();
             previewWidth = menu.width();
+            previewSingle = menu.singleWire();
             var origin = net.minecraft.world.phys.Vec3.ZERO;
             var across = new net.minecraft.world.phys.Vec3(1,0,0);
             preview = new HangerFrame(new HangerFixture(origin,across.scale(CatenarySpan.HALF_SPACING),
-                    origin, -previewHeight, previewWidth),style,across);
+                    previewSingle ? origin.add(0, -HangerFixture.FIXTURE_LIFT, 0) : origin, -previewHeight, previewWidth, previewSingle),style,across);
         }
         if(menu.rejected()>=0) {
             var region = menu.rejected()<2 ? "head" : menu.rejected()<4 ? "plate" : "tube";

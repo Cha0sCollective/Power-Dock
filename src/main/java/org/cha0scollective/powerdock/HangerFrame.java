@@ -2,6 +2,9 @@ package org.cha0scollective.powerdock;
 
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -13,6 +16,7 @@ import java.util.Map;
 /** All positions are relative to the stationary hanger block. */
 final class HangerFrame {
     static final int STEEL = 0xff68716c, EDGE = 0xff49534e, PLATE = 0xff535e59, BOLT = 0xffa0a49a;
+    static final int COMPOSITE = 0xff4d5559;
     static final int CERAMIC = 0xffccc5ac, COPPER = 0xffaa6748;
     static final Vec3 UP = new Vec3(0, 1, 0);
     private static final double PX = 1.0 / 16;
@@ -20,6 +24,13 @@ final class HangerFrame {
     private static final double WALL_HALF_THICKNESS = 2 * PX;
     private static final double FEED_PLATE_HALF_WIDTH = 5 * PX;
     final List<Member> members;
+    @Nullable final SteadyArmModel steadyArmModel;
+
+    // The baked hardware replaces this range of simple members in the installed mesh.
+    // The members still supply the common fitting, collision and placement geometry.
+    record SteadyArmModel(Vec3 contact, Vec3 outward, boolean channel, int firstMember, int endMember) {}
+    private final int steadyHeadMembers;
+    private VoxelShape steadyShape;
     private final Map<String, Member> beamEnvelopes = new HashMap<>();
     final Vec3 housing;
     final Vec3 across;
@@ -71,28 +82,13 @@ final class HangerFrame {
         var shoulder = side < 0 ? left : right;
         boolean oldHead = fitted(existingFittings, "head");
         var spreader = oldHead ? center.add(0, -PX, 0) : center;
-        var core = fixture.insulatorTop(spreader, -1);
-        var other = fixture.insulatorTop(spreader, 1);
-        double spreaderRadius = oldHead ? 2 * PX : HangerFixture.CROSSBAR_HALF_HEIGHT;
-        var headOverhang = fixture.contactSpacing().normalize().scale(oldHead ? 3 * PX : PX);
-        add(parts, oldHead ? "head" : "spreader", core.subtract(headOverhang),
-                other.add(headOverhang), spreaderRadius, spreaderRadius, STEEL, true);
-        var joint = fixture.housingJoint(spreader);
-        var upper = new Vec3(joint.x, spreader.y, joint.z);
-        add(parts, "housing-neck", joint, upper, PX, PX, STEEL, false);
-        var headJoint = fixture.beamJoint(spreader);
-        add(parts, "housing-clamp", upper, headJoint, PX, PX, STEEL, false);
-        collar(parts, "box-saddle", joint, 1.5, .5);
-        for (int sign : new int[]{-1, 1}) {
-            var low = fixture.insulatorBottom(sign);
-            var insulatorTop = fixture.insulatorTop(spreader, sign);
-            add(parts, "insulator", low, insulatorTop, .065, .065, CERAMIC, false);
-            collar(parts, "insulator-seat", insulatorTop, 1.25, .5);
-            for (int ring = 1; ring <= 3; ring++) {
-                var base = low.add(0, ring * .125, 0);
-                add(parts, "ceramic-ring", base, base.add(0, .0625, 0), .125, .125, CERAMIC, false);
-            }
+        if (fixture.single()) {
+            steadyArmModel = steadyArm(parts, fixture, style.sided() ? side : 1, spreader, oldHead, existingFittings);
+        } else {
+            steadyArmModel = null;
+            twinWireHead(parts, fixture, spreader, oldHead);
         }
+        steadyHeadMembers = fixture.single() ? parts.size() : 0;
         Vec3 feed = null;
         switch (style.kind()) {
             case PORTAL, CANTILEVER -> {
@@ -200,7 +196,7 @@ final class HangerFrame {
                 var screw = feedPlate.add(this.across.scale(sign * 3.5 * PX)).add(0, 2 * PX, 0).add(depth.scale(1.5 * PX));
                 add(parts, "terminal-screw", screw, screw.add(depth.scale(PX)), PX / 2, PX / 2, BOLT, false);
             }
-            for (int i = 0;i<2;i++) {
+            for (int i = 0; i < (fixture.single() ? 1 : 2); i++) {
                 var p = post(i);
                 add(parts,"feed-post-" + i, p.subtract(depth.scale(.1875)), p, .0625, .0625, COPPER, false);
             }
@@ -218,13 +214,120 @@ final class HangerFrame {
         }
         if (leadMask != 0 && feedPlate != null && ClippedRoute.supported(style)) {
             double armDepth = (style.kind() == FrameStyle.Kind.PORTAL || fitted(existingFittings, "arm") ? 3 : 1) * PX;
-            for (int pin = 0; pin < 2; pin++) if ((leadMask & (1 << pin)) != 0) {
+            for (int pin = 0; pin < (fixture.single() ? 1 : 2); pin++) if ((leadMask & (1 << pin)) != 0) {
                 leads[pin] = ClippedRoute.lay(this, style, fixture, pin, headEnds[pin], armDepth);
                 parts.addAll(leads[pin].parts());
             }
         }
         members = List.copyOf(parts);
     }
+    VoxelShape steadyHeadShape() {
+        if (steadyShape != null) return steadyShape;
+        var pieces = new ArrayList<>(members.subList(0, steadyHeadMembers));
+        addTerminalShoe(pieces);
+        var shape = Shapes.empty();
+        var cell = new AABB(0, housing.y, 0, 1, housing.y + 1, 1);
+        for (var part : pieces) {
+            var u = part.u().scale(part.halfU());
+            var v = part.v().scale(part.halfV());
+            double rx = Math.abs(u.x) + Math.abs(v.x), ry = Math.abs(u.y) + Math.abs(v.y), rz = Math.abs(u.z) + Math.abs(v.z);
+            int sections = Math.max(1, (int) Math.ceil(part.length() / PX));
+            for (int i = 0; i < sections; i++) {
+                var bounds = new AABB(part.point(0, 0, (double) i / sections),
+                        part.point(0, 0, (double) (i + 1) / sections)).inflate(rx, ry, rz);
+                if (!bounds.intersects(cell)) continue;
+                var local = bounds.intersect(cell).move(0, -housing.y, 0);
+                // Bound the shape grid on rotated track so a bank of hangers stays cheap to pick.
+                var voxel = Shapes.box(Math.floor(local.minX * 32) / 32, Math.floor(local.minY * 32) / 32,
+                        Math.floor(local.minZ * 32) / 32, Math.ceil(local.maxX * 32) / 32,
+                        Math.ceil(local.maxY * 32) / 32, Math.ceil(local.maxZ * 32) / 32);
+                shape = Shapes.joinUnoptimized(shape, voxel, BooleanOp.OR);
+            }
+        }
+        return steadyShape = shape.optimize();
+    }
+
+    // Mirrors the baked terminal shoe, including the standard PG post locations.
+    void addTerminalShoe(List<Member> parts) {
+        var base = housing.add(depth.scale(4.5 * PX));
+        var rail = base.subtract(across.scale(2 * PX));
+        add(parts, "terminal-rail", rail.add(0, 7 * PX, 0), rail.add(0, 8 * PX, 0),
+                1.5 * PX, 4 * PX, STEEL, false);
+        var post = base.subtract(across.scale(3.5 * PX));
+        add(parts, "terminal-bushing", post.add(0, 8 * PX, 0), post.add(0, 10 * PX, 0),
+                1.75 * PX, 1.75 * PX, COMPOSITE, false);
+        add(parts, "terminal-post", post.add(0, 10 * PX, 0), post.add(0, 12 * PX, 0),
+                1.5 * PX, 1.5 * PX, COPPER, false);
+    }
+
+    /** The live shoe stays on the wire even when a curve offsets the two PG posts from the track. */
+    private SteadyArmModel steadyArm(List<Member> parts, HangerFixture fixture, int side, Vec3 beam,
+                           boolean oldHead, Collection<TubeFitting> fittings) {
+        var out = across.scale(side);
+        var center = fixture.wireCenter();
+        var toe = center.add(0, .75 * PX, 0);
+        var pin = toe.add(out.scale(14 * PX)).add(0, 14 * PX * Math.tan(Math.PI / 8), 0);
+        var beamEnd = new Vec3(pin.x, beam.y, pin.z);
+        // Old tube fittings keep their original envelope and longitudinal coordinate.
+        boolean channel = !oldHead && !fitted(fittings, "spreader");
+        int firstMember = parts.size();
+        if (!channel) {
+            var radius = oldHead ? 2 * PX : PX;
+            var end = fixture.contactSpacing().add(fixture.contactSpacing().normalize().scale(oldHead ? 3 * PX : PX));
+            add(parts, oldHead ? "head" : "spreader", beam.subtract(end), beam.add(end), radius, radius, STEEL, true);
+            add(parts, "steady-extension", beam.add(out.scale(end.length())), beamEnd, PX, PX, STEEL, false);
+            firstMember = parts.size();
+        } else {
+            add(parts, "steady-beam", beam.subtract(out.scale(3 * PX)), beamEnd.add(out.scale(PX)), PX, PX, STEEL, true);
+        }
+        add(parts, "pivot-clevis", pin, beamEnd, 1.25 * PX, PX, PLATE, false);
+        throughBolt(parts, pin, 1.25 * PX);
+        add(parts, "registration-arm", toe, toe.lerp(pin, .56), .75 * PX, .55 * PX, STEEL, false);
+        add(parts, "composite-core", toe.lerp(pin, .55), toe.lerp(pin, .93), .8 * PX, .8 * PX, COMPOSITE, false);
+        for (double at : new double[]{.60, .72, .84}) {
+            add(parts, "weather-shed", toe.lerp(pin, at), toe.lerp(pin, at + .045),
+                    1.5 * PX, 1.5 * PX, COMPOSITE, false);
+        }
+        add(parts, "arm-ferrule", toe.lerp(pin, .92), pin, PX, PX, BOLT, false);
+        add(parts, "contact-clamp", toe.subtract(depth.scale(2 * PX)), toe.add(depth.scale(2 * PX)),
+                PX, .75 * PX, COPPER, false);
+
+        int endMember = parts.size();
+        var shoe = housing.add(depth.scale(4.5 * PX)).add(0, 8 * PX, 0);
+        var top = new Vec3(shoe.x, beam.y, shoe.z);
+        add(parts, "shoe-stem", shoe, top, .75 * PX, PX, PLATE, false);
+        // Reach the nearest point on the beam, including its inboard end on tight curves.
+        var offset = Math.clamp(top.subtract(beam).dot(out), -3 * PX, 14 * PX);
+        var joint = beam.add(out.scale(offset));
+        add(parts, "shoe-hanger", joint, top, PX, .75 * PX, STEEL, false);
+        return new SteadyArmModel(center, out, channel, firstMember, endMember);
+    }
+
+    private void twinWireHead(List<Member> parts, HangerFixture fixture, Vec3 spreader, boolean oldHead) {
+        var core = fixture.insulatorTop(spreader, -1);
+        var other = fixture.insulatorTop(spreader, 1);
+        double spreaderRadius = oldHead ? 2 * PX : HangerFixture.CROSSBAR_HALF_HEIGHT;
+        var headOverhang = fixture.contactSpacing().normalize().scale(oldHead ? 3 * PX : PX);
+        add(parts, oldHead ? "head" : "spreader", core.subtract(headOverhang),
+                other.add(headOverhang), spreaderRadius, spreaderRadius, STEEL, true);
+        var joint = fixture.housingJoint(spreader);
+        var upper = new Vec3(joint.x, spreader.y, joint.z);
+        add(parts, "housing-neck", joint, upper, PX, PX, STEEL, false);
+        var headJoint = fixture.beamJoint(spreader);
+        add(parts, "housing-clamp", upper, headJoint, PX, PX, STEEL, false);
+        collar(parts, "box-saddle", joint, 1.5, .5);
+        for (int sign : new int[]{-1, 1}) {
+            var low = fixture.insulatorBottom(sign);
+            var insulatorTop = fixture.insulatorTop(spreader, sign);
+            add(parts, "insulator", low, insulatorTop, .065, .065, CERAMIC, false);
+            collar(parts, "insulator-seat", insulatorTop, 1.25, .5);
+            for (int ring = 1; ring <= 3; ring++) {
+                var base = low.add(0, ring * .125, 0);
+                add(parts, "ceramic-ring", base, base.add(0, .0625, 0), .125, .125, CERAMIC, false);
+            }
+        }
+    }
+
     Vec3 post(int i) { return feedPlate.add(postSpacing.scale(i == 0 ? -1 : 1)).add(depth.scale(.1875)); }
     Member member(String id) {
         for (var member : members) if (member.id.equals(id)) return member;

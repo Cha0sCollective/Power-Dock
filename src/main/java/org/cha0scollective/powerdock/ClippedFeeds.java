@@ -31,7 +31,7 @@ final class ClippedFeeds {
                 && BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(CONNECTION).filter(stack::has).isEmpty();
     }
     int mask() { return (runs[0] == null ? 0 : 1) | (runs[1] == null ? 0 : 2); }
-    int next() { return runs[0] == null ? 0 : runs[1] == null ? 1 : -1; }
+    int next(boolean single) { return runs[0] == null ? 0 : !single && runs[1] == null ? 1 : -1; }
     boolean ownsWire(ServerLevel level,Object wire) {
         for (var run : runs) if (run != null && level.getEntity(run.id) instanceof ClippedLeadEntity lead && lead.getWire()==wire) return true;
         return false;
@@ -56,8 +56,8 @@ final class ClippedFeeds {
         return InteractionResult.CONSUME;
     }
     InteractionResult install(ServerLevel level, Player player, CatenaryHangerBlockEntity hanger, ItemStack stack) {
-        int pin = next();
-        if (pin < 0) return message(player,"gui.powerdock.clip_full");
+        int pin = next(hanger.singleWire());
+        if (pin < 0) return message(player, hanger.singleWire() ? "gui.powerdock.single_clip_full" : "gui.powerdock.clip_full");
         var before = hanger.support();
         if (!ClippedRoute.supported(before)) return InteractionResult.PASS;
         if (before.terminals() && !external) return message(player,"gui.powerdock.clip_integrated");
@@ -153,6 +153,11 @@ final class ClippedFeeds {
                 || !level.isPositionEntityTicking(hanger.getBlockPos())) return;
         verifyOnLoad = false;
         boolean changed = false;
+        if (hanger.singleWire() && runs[1] != null) {
+            if (level.getEntity(runs[1].id) instanceof ClippedLeadEntity obsolete) obsolete.kill();
+            runs[1] = null;
+            changed = true;
+        }
         for (int i=0;i<runs.length;i++) if (runs[i]!=null && !(level.getEntity(runs[i].id) instanceof ClippedLeadEntity)) {
             runs[i] = null;
             changed = true;

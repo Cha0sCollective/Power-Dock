@@ -15,8 +15,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 
 final class CatenaryHangerItem extends BlockItem {
-    CatenaryHangerItem(Properties properties) {
-        super(PowerDock.CATENARY_HANGER.get(), properties);
+    CatenaryHangerItem(net.minecraft.world.level.block.Block block, Properties properties) {
+        super(block, properties);
     }
 
     @Override

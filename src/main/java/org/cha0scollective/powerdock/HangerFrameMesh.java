@@ -25,7 +25,7 @@ final class HangerFrameMesh {
     // Length still tiles at 16 texels per block, including on adjustable mounts.
     private enum Surface {
         FLANGE, WEB, BRACE, PLATE, FASTENER, PORCELAIN, COPPER, CUT_END,
-        PLATE_FACE, FASTENER_FACE, PORCELAIN_RIM, JACKET;
+        PLATE_FACE, FASTENER_FACE, PORCELAIN_RIM, JACKET, COMPOSITE;
 
         static Surface of(HangerFrame.Member part) {
             var id = part.id();
@@ -36,6 +36,7 @@ final class HangerFrameMesh {
                         ? BRACE : FLANGE;
                 case HangerFrame.PLATE -> PLATE;
                 case HangerFrame.BOLT -> FASTENER;
+                case HangerFrame.COMPOSITE -> COMPOSITE;
                 case HangerFrame.CERAMIC -> PORCELAIN;
                 case HangerFrame.COPPER -> COPPER;
                 case ClippedRoute.INSULATION -> JACKET;
@@ -54,8 +55,22 @@ final class HangerFrameMesh {
         }
     }
 
+    private HangerFrameMesh() {}
+
+    static HangerFrameMesh distantHead(HangerFrame frame) {
+        var arm = frame.steadyArmModel;
+        var pieces = new ArrayList<>(frame.members.subList(arm.firstMember(), arm.endMember()));
+        frame.addTerminalShoe(pieces);
+        var mesh = new HangerFrameMesh();
+        for (var piece : pieces) mesh.addMember(piece);
+        return mesh;
+    }
+
     HangerFrameMesh(HangerFrame frame) {
-        for (var member : frame.members) addMember(member);
+        var arm = frame.steadyArmModel;
+        for (int i = 0; i < frame.members.size(); i++) {
+            if (arm == null || i < arm.firstMember() || i >= arm.endMember()) addMember(frame.members.get(i));
+        }
     }
 
     private void addMember(HangerFrame.Member member) {

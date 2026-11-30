@@ -155,10 +155,14 @@ public final class CatenaryPassingLoopGameTest {
         }
 
         Fixture(GameTestHelper test, BlockPos rail, int eastEnd) {
+            this(test, rail, eastEnd, 3);
+        }
+
+        Fixture(GameTestHelper test, BlockPos rail, int eastEnd, int westEnd) {
             this.test = test;
             level = test.getLevel();
             this.rail = rail;
-            westRail = rail.east(3);
+            westRail = rail.east(westEnd);
             west = westRail.above(7);
             east = rail.east(eastEnd).above(7);
             main = rail.east(30);
@@ -349,11 +353,12 @@ public final class CatenaryPassingLoopGameTest {
         private Couple<TrackNode> turnout;
         private long heldUntil;
 
-        Drive(Fixture layout) {
+        Drive(Fixture layout) { this(layout, 5); }
+        Drive(Fixture layout, int startOffset) {
             this.layout = layout;
             level = layout.level;
             test = layout.test;
-            start = layout.rail.east(5).above();
+            start = layout.rail.east(startOffset).above();
         }
 
         void build() {
@@ -501,6 +506,185 @@ public final class CatenaryPassingLoopGameTest {
 
         private static BlockState state(String id) {
             return BuiltInRegistries.BLOCK.get(ResourceLocation.parse(id)).defaultBlockState();
+        }
+    }
+
+    static void singleWireHandoff(GameTestHelper test) {
+        var fixture = new Fixture(test, new BlockPos(0, 76, 2098), 62, -4);
+        new Handoff(fixture).run();
+    }
+
+    private static final class Handoff {
+        final Fixture layout;
+        final Drive drive;
+        final GameTestHelper test;
+        final ServerLevel level;
+        final BlockPos singleEnd, doubleStart;
+        final BlockPos brushOffset = new BlockPos(0,0,-1);
+        org.patryk3211.powergrid.electricity.wire.BlockWireEntity roofLead, wheelLead;
+        org.patryk3211.powergrid.electricity.wire.HangingWireEntity rodLead;
+        Couple<TrackNode> branch;
+        int singleSamples, doubleSamples, coast, ticks;
+        double minSingle = Double.POSITIVE_INFINITY, minDouble = Double.POSITIVE_INFINITY;
+
+        Handoff(Fixture layout) {
+            this.layout = layout;
+            test = layout.test;
+            level = layout.level;
+            drive = new Drive(layout, 0);
+            singleEnd = layout.siding.above(7);
+            doubleStart = singleEnd.east();
+        }
+
+        void run() {
+            level.setChunkForced(-1,layout.rail.getZ()>>4,true);
+            for (int x=-10;x<=0;x++) layout.track(layout.rail.east(x));
+            layout.place();
+            var single = Drive.state("powerdock:single_wire_hanger");
+            drive.put(layout.west,single);
+            drive.put(singleEnd,single);
+            drive.put(doubleStart,Drive.state("powerdock:catenary_hanger"));
+            for (var pos : List.of(layout.west,layout.east))
+                drive.put(sourcePos(pos),Drive.state("powergrid:creative_voltage_source"));
+            drive.build();
+            drive.put(drive.start.offset(Drive.ROOF).above(),Blocks.AIR.defaultBlockState());
+            var fitter = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level);
+            var brush = BuiltInRegistries.ITEM.get(ResourceLocation.parse("powerdock:bogey_return_contact"));
+            fitter.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(brush));
+            var face = new net.minecraft.world.phys.BlockHitResult(drive.start.getCenter().add(0,0,-.5),
+                    Direction.NORTH, drive.start, false);
+            var placement = new net.minecraft.world.item.context.UseOnContext(fitter,net.minecraft.world.InteractionHand.MAIN_HAND,face);
+            test.assertTrue(brush.useOn(placement).consumesAction()
+                    && level.getBlockState(drive.start.offset(brushOffset)).is(Drive.state("powerdock:bogey_return_contact").getBlock()),
+                    "Could not mount the return contact on the north face of the bogey");
+            for (int x=3;x<=6;x++) for (int z=-1;z<=1;z++) {
+                drive.put(drive.start.offset(x,1,z),Blocks.DEEPSLATE_BRICKS.defaultBlockState());
+                drive.put(drive.start.offset(x,2,z),Blocks.CYAN_TERRACOTTA.defaultBlockState());
+                drive.put(drive.start.offset(x,3,z),(x >= 2 && x <= 4 || x==5)
+                        ? Blocks.GRAY_STAINED_GLASS.defaultBlockState() : Blocks.CYAN_TERRACOTTA.defaultBlockState());
+                drive.put(drive.start.offset(x,4,z),Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
+            }
+            drive.put(drive.start.offset(Drive.ROOF),Drive.state("powerdock:pantograph")
+                    .setValue(BlockStateProperties.HORIZONTAL_FACING,Direction.EAST)
+                    .setValue((BooleanProperty)Drive.state("powerdock:pantograph").getBlock().getStateDefinition().getProperty("raised"),true));
+            test.runAtTickTime(35,drive::assemble);
+            test.runAtTickTime(60,this::wire);
+            test.runAtTickTime(100, () -> {
+                assertNoReturn("before grounding");
+                attachRod();
+            });
+            test.runAtTickTime(145, () -> {
+                var rod = level.getBlockEntity(rodPos()).saveWithoutMetadata(level.registryAccess());
+                test.assertTrue(rod.contains("Resistance") && voltage() > 35 && Math.abs(rodLead.current()) > .001,
+                        "PG rod did not carry the train load: rod=" + rod + " V=" + voltage() + " wheel=" + wheelLead.current() + " rod current=" + rodLead.current());
+                System.out.println("GROUND_CLOSED V=" + voltage() + " wheelCurrent=" + wheelLead.current() + " rodCurrent=" + rodLead.current());
+                rodLead.discard();
+            });
+            test.runAtTickTime(185, () -> {
+                assertNoReturn("after disconnecting the rod");
+                attachRod();
+            });
+            test.runAtTickTime(230,() -> {
+                test.assertTrue(drive.pickup.connected() && Math.abs(drive.motor.getGeneratedSpeed()) > 5,"Single wire failed to start the motor; roof=" + roofLead.current() + " brush=" + wheelLead.current() + " V=" + voltage());
+                branch = Couple.create(layout.turnout(false).siding().node1,layout.turnout(false).siding().node2);
+                drive.transmission.setComputerDrive(28,false);
+                drive.train.setBrakeHold(false);
+                drive.train.setBrakeHard(false);
+            });
+            test.onEachTick(this::sample);
+        }
+
+        BlockPos rodPos() { return sourcePos(layout.west).south(4); }
+
+        void attachRod() {
+            rodLead = hangingLead(sourcePos(layout.west), 1, rodPos(), 0);
+        }
+
+        void assertNoReturn(String stage) {
+            var hanger = (CatenaryHangerBlockEntity)level.getBlockEntity(layout.west);
+            var proxy = (org.patryk3211.powergrid.electricity.base.IElectric)level.getBlockEntity(hanger.headPosition());
+            test.assertTrue(hanger.terminalCount() == 1 && hanger.terminal(hanger.getBlockState(), 1) == null
+                            && proxy.terminalCount() == 1 && proxy.terminal(level.getBlockState(hanger.headPosition()), 1) == null,
+                    "The single-wire head exposed a second PG post");
+            test.assertTrue(Math.abs(wheelLead.current()) < .001 && Math.abs(voltage()) < 3,
+                    "Unexpected traction power " + stage + ": V=" + voltage() + ", wheel current=" + wheelLead.current());
+            System.out.println("GROUND_OPEN " + stage + " V=" + voltage() + " wheelCurrent=" + wheelLead.current());
+        }
+
+        BlockPos sourcePos(BlockPos head) { return head.offset(0,-5,3); }
+
+        void wire() {
+            var rod = rodPos();
+            // The fixture is in the sky. Surround the electrode with actual ground as well as copper.
+            for (var pos : BlockPos.betweenClosed(rod.offset(-2,-4,-2), rod.offset(2,-4,2)))
+                level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+            for (var pos : BlockPos.betweenClosed(rod.offset(-2,-3,-2), rod.offset(2,-1,2)))
+                level.setBlockAndUpdate(pos, Blocks.COPPER_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(rod, Drive.state("powergrid:grounding_rod"));
+            for (var pos : List.of(layout.west,singleEnd,doubleStart,layout.east)) drive.raise(pos);
+            link(layout.west,singleEnd,layout.rail.east(25).south(6));
+            link(doubleStart,layout.east,layout.rail.east(35).south(6));
+            for (var head : List.of(layout.west,layout.east)) {
+                var source=(org.patryk3211.powergrid.electricity.creative.CreativeSourceBlockEntity)level.getBlockEntity(sourcePos(head));
+                source.getBehaviour(com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollValueBehaviour.TYPE).setValue(120);
+                source.setValue(120);
+                for (int pin = 0; pin < (head.equals(layout.west) ? 1 : 2); pin++)
+                    hangingLead(sourcePos(head), pin, head, pin);
+            }
+            var motor = drive.motor.getBlockPos();
+            lead(drive.pickup.getBlockPos(),0,motor,0);
+            roofLead=lead(drive.pickup.getBlockPos(),1,motor,1);
+            wheelLead=lead(drive.body.getPlot().getCenterBlock().offset(brushOffset),0,motor,1);
+        }
+
+        org.patryk3211.powergrid.electricity.wire.HangingWireEntity hangingLead(BlockPos from, int first, BlockPos to, int second) {
+            var spool = org.patryk3211.powergrid.collections.ModdedItems.INSULATED_COPPER_WIRE.asStack();
+            var type = org.patryk3211.powergrid.electricity.wire.registry.WireRegistry.forItem(level, spool.getItem());
+            var a = new BlockWireEndpoint(from, first);
+            var b = new BlockWireEndpoint(to, second);
+            float resistance = (float)(a.getExactPosition(level).distanceTo(b.getExactPosition(level)) * type.resistancePerItem() * type.itemsPerMeter());
+            var wire = org.patryk3211.powergrid.electricity.wire.HangingWireEntity.create(level, a, b, spool, resistance);
+            test.assertTrue(level.addFreshEntity(wire), "Could not hang PG wire between " + from + " and " + to);
+            return wire;
+        }
+
+        void link(BlockPos a, BlockPos b, BlockPos via) {
+            var first=(CatenaryHangerBlockEntity)level.getBlockEntity(a);
+            var last=(CatenaryHangerBlockEntity)level.getBlockEntity(b);
+            if (!first.linkTo(last)) CatenaryWireChecks.linkVia(test,a,via,b);
+            test.assertTrue(first.linkedTo(b),"Missing section from "+a+" to "+b);
+        }
+
+        org.patryk3211.powergrid.electricity.wire.BlockWireEntity lead(BlockPos from,int a,BlockPos to,int b) {
+            var spool=BuiltInRegistries.ITEM.get(ResourceLocation.parse("powergrid:insulated_copper_wire"));
+            var wire=WireItem.connect(level,new ItemStack(spool,64),null,new BlockWireEndpoint(from,a),new BlockWireEndpoint(to,b)).getObject();
+            test.assertTrue(wire!=null,"Could not attach lead at "+from+" to "+to);
+            return wire;
+        }
+
+        double voltage() {
+            var m=Terminals.block(drive.motor.getBlockPos());
+            return m.supply().getNode(level).getVoltage()-m.returnWire().getNode(level).getVoltage();
+        }
+
+        void sample() {
+            if (branch==null) return;
+            drive.choosePath(branch);
+            var pos=drive.position();
+            double v=voltage(), wheel=Math.abs(wheelLead.current()), roof=Math.abs(roofLead.current());
+            if (++ticks%5==0) System.out.printf(java.util.Locale.ROOT,"HANDOFF_SAMPLE %d %.3f %.3f %.3f %.4f %.4f %.2f%n",
+                    level.getGameTime(),pos.x,pos.z,v,wheel,roof,drive.motor.getGeneratedSpeed());
+            test.assertTrue(!drive.train.isDerailed(),"Train derailed at "+pos);
+            if (pos.x>12 && pos.x<24 && v>35 && wheel>.001 && roof<.001) { singleSamples++; minSingle=Math.min(minSingle,v); }
+            if (pos.x>37 && pos.x<53 && v>35 && roof>.001 && wheel<.001) { doubleSamples++; minDouble=Math.min(minDouble,v); }
+            if (v<5) coast++;
+            if (pos.x>27 && pos.x<34) test.assertTrue(pos.z-layout.rail.getZ()>4,"Train missed diverging route");
+            if (pos.x<53) return;
+            test.assertTrue(singleSamples>=4 && doubleSamples>=4,"Return currents not proven: single="+singleSamples+" double="+doubleSamples);
+            System.out.printf(java.util.Locale.ROOT,"HANDOFF_PASS wheelSamples=%d roofSamples=%d minimumSingle=%.2f minimumDouble=%.2f unpoweredTicks=%d%n",singleSamples,doubleSamples,minSingle,minDouble,coast);
+            drive.transmission.setComputerDrive(0,false);
+            drive.train.setBrakeHold(true);
+            test.succeed();
         }
     }
 

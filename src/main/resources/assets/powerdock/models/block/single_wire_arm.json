@@ -1,0 +1,13 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "powerdock:models/block/single_wire_hardware.obj",
+  "automatic_culling": false,
+  "textures": {
+    "particle": "powerdock:block/steel"
+  },
+  "visibility": {
+    "shoe": false,
+    "strap": false
+  }
+}

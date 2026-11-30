@@ -153,11 +153,11 @@ final class CatenaryLines extends SavedData {
     }
 
     Link addSpan(CatenaryLayout.Span span) {
-        return store(span.id(), span.from(), span.to(), span.fromHeight(), span.toHeight(), span.route(), false);
+        return store(span.id(), span.from(), span.to(), span.fromHeight(), span.toHeight(), span.route(), false, span.single());
     }
 
     void importLegacy(BlockPos from, BlockPos to, int fromHeight, int toHeight, CatenaryRoute.Route route) {
-        if (!legacyCut(from, to)) store(UUID.randomUUID(), from, to, fromHeight, toHeight, route, true);
+        if (!legacyCut(from, to)) store(UUID.randomUUID(), from, to, fromHeight, toHeight, route, true, false);
     }
 
     boolean legacyCut(BlockPos from, BlockPos to) {
@@ -169,8 +169,9 @@ final class CatenaryLines extends SavedData {
     }
 
     private Link store(UUID id, BlockPos from, BlockPos to, int fromHeight, int toHeight,
-                       CatenaryRoute.Route route, boolean legacy) {
+                       CatenaryRoute.Route route, boolean legacy, boolean single) {
         var span = CatenarySpan.create(to, route, fromHeight, toHeight);
+        span.single = single;
         var link = new Link(id, from, to, fromHeight, toHeight, route.save(), span, legacy);
         link.route = route;
         link.checkedRevision = CatenaryTrackIndex.revision();
@@ -205,7 +206,7 @@ final class CatenaryLines extends SavedData {
             var proposed = routes.entrySet().stream().map(entry -> {
                 var link = entry.getKey();
                 return new CatenaryLayout.Span(link.id, link.from, link.to, link.from.equals(pos) ? height : link.fromHeight,
-                        link.to.equals(pos) ? height : link.toHeight, entry.getValue());
+                        link.to.equals(pos) ? height : link.toHeight, entry.getValue(), link.span.single);
             }).toList();
             if (!mayEdit(level, player, routes.keySet(), proposed)) return "message.powerdock.catenary_protected_span";
         }
@@ -213,7 +214,7 @@ final class CatenaryLines extends SavedData {
         routes.forEach((link, route) -> {
             remove(link);
             store(link.id, link.from, link.to, link.from.equals(pos) ? height : link.fromHeight,
-                    link.to.equals(pos) ? height : link.toHeight, route, link.legacy);
+                    link.to.equals(pos) ? height : link.toHeight, route, link.legacy, link.span.single);
         });
         return null;
     }
@@ -226,6 +227,16 @@ final class CatenaryLines extends SavedData {
             return rails.leading() != null && keys.contains(rails.leading())
                     || rails.trailing() != null && keys.contains(rails.trailing());
         });
+        return connect(pickup, contact, contact != null && contact.span().single ? CatenaryRun.Shoe.ROOF : CatenaryRun.Shoe.BOTH);
+    }
+
+    boolean onSingleWireRail(LoconauticsCompatibility.Wheel wheel) {
+        return index.railContact(wheel.position(), span -> span.single
+                && sections.get(span).wires().get(span).rails().contains(wheel.edge())) != null;
+    }
+
+    private boolean connect(BlockPos pickup, @Nullable CatenarySpan.Contact contact, CatenaryRun.Shoe shoe) {
+        var old = taps.get(pickup);
         if (contact == null) {
             release(pickup);
             return false;
@@ -235,7 +246,7 @@ final class CatenaryLines extends SavedData {
             release(pickup);
         }
         if (old == null || old.span != contact.span()) taps.put(pickup, new Pickup(network, contact.span()));
-        if (network.move(pickup, contact)) pendingNetworks.add(network);
+        if (network.move(pickup, contact, shoe)) pendingNetworks.add(network);
         return true;
     }
 
@@ -266,7 +277,7 @@ final class CatenaryLines extends SavedData {
         var combined = new ArrayList<>(existing.values());
         combined.add(link);
         var changed = new ArrayList<CatenarySpan>();
-        CatenaryNetwork.orient(CatenaryLayout.build(combined)).forEach((run, span) -> {
+        CatenaryNetwork.orient(CatenaryLayout.build(combined), link.single()).forEach((run, span) -> {
             var previous = oldHeads.get(run.key());
             if (run.spans().contains(link.id()) || previous == null || !sameGeometry(previous, span.points)) changed.add(span);
         });
@@ -275,7 +286,7 @@ final class CatenaryLines extends SavedData {
 
     private static void rememberGeometry(List<CatenaryLayout.Span> spans,
                                          Map<List<CatenaryLayout.Fragment>, List<CatenarySpan.Head>> old) {
-        CatenaryNetwork.orient(CatenaryLayout.build(spans)).forEach((run, span) -> {
+        CatenaryNetwork.orient(CatenaryLayout.build(spans), !spans.isEmpty() && spans.getFirst().single()).forEach((run, span) -> {
             old.put(run.key(), span.points);
             old.put(run.key().reversed(), span.points.reversed());
         });
@@ -332,7 +343,9 @@ final class CatenaryLines extends SavedData {
                 if (link.geometryFromHeight != link.fromHeight || link.geometryToHeight != link.toHeight) {
                     link.geometryFromHeight = link.fromHeight;
                     link.geometryToHeight = link.toHeight;
+                    boolean single = link.span.single;
                     link.span = CatenarySpan.create(link.to, route, link.fromHeight, link.toHeight);
+                    link.span.single = single;
                     layoutChanged(link);
                     setDirty();
                 }
@@ -363,7 +376,7 @@ final class CatenaryLines extends SavedData {
             if (networks.containsKey(pos)) continue;
             var routes = connectedRoutes(level, pos);
             if (routes.isEmpty()) continue;
-            var network = new CatenaryNetwork(level, CatenaryLayout.build(routes));
+            var network = new CatenaryNetwork(level, CatenaryLayout.build(routes), routes.getFirst().single());
             for (var hanger : network.hangers()) {
                 networks.put(hanger, network);
                 network.updatePost(hanger);
@@ -441,7 +454,7 @@ final class CatenaryLines extends SavedData {
         return mayEditRuns(edit, changed, oldWires, newWires) && mayEditRuns(edit, changed, newWires, oldWires);
     }
 
-    private record Shape(List<CatenarySpan.Head> points, boolean startCross, boolean endCross) {}
+    private record Shape(List<CatenarySpan.Head> points, boolean startCross, boolean endCross, boolean single) {}
     private record PhysicalWire(CatenarySpan span, Set<UUID> links) {}
 
     private static boolean mayEditRuns(HangerEditPermissions edit, Set<UUID> changed,
@@ -472,8 +485,8 @@ final class CatenaryLines extends SavedData {
                 if (attached == null) continue;
                 for (var link : attached) if (component.add(link)) queue.add(link.from().equals(pos) ? link.to() : link.from());
             }
-            CatenaryNetwork.orient(CatenaryLayout.build(List.copyOf(component))).forEach((run, span) ->
-                    result.put(new Shape(span.points, span.crossoverAtStart, span.crossoverAtEnd), new PhysicalWire(span, run.spans())));
+            CatenaryNetwork.orient(CatenaryLayout.build(List.copyOf(component)), component.iterator().next().single()).forEach((run, span) ->
+                    result.put(new Shape(span.points, span.crossoverAtStart, span.crossoverAtEnd, span.single), new PhysicalWire(span, run.spans())));
         }
         return result;
     }
@@ -489,7 +502,7 @@ final class CatenaryLines extends SavedData {
                 if (!seen.add(link)) continue;
                 var route = link.route(level);
                 if (route == null) continue;
-                routes.add(new CatenaryLayout.Span(link.id, link.from, link.to, link.fromHeight, link.toHeight, route));
+                routes.add(new CatenaryLayout.Span(link.id, link.from, link.to, link.fromHeight, link.toHeight, route, link.span.single));
                 remaining.add(link.opposite(pos));
             }
         }

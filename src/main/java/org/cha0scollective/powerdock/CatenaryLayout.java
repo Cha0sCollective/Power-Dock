@@ -20,7 +20,7 @@ import java.util.UUID;
 final class CatenaryLayout {
     private CatenaryLayout() {}
 
-    record Span(UUID id, BlockPos from, BlockPos to, int fromHeight, int toHeight, CatenaryRoute.Route route) {}
+    record Span(UUID id, BlockPos from, BlockPos to, int fromHeight, int toHeight, CatenaryRoute.Route route, boolean single) {}
 
     record Port(CatenaryRoute.RailEdge edge, long distance) {}
 

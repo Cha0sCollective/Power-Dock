@@ -91,6 +91,10 @@ final class HangerEditPermissions {
         for (int i = 1; i < span.points.size(); i++) {
             var a = span.points.get(i - 1);
             var b = span.points.get(i);
+            if (span.single) {
+                if (!segment(a.center(), b.center(), 1.0 / 32)) return false;
+                continue;
+            }
             if (!segment(a.supply(), b.supply(), 1.0 / 32) || !segment(a.returnWire(), b.returnWire(), 1.0 / 32)) return false;
             if (i == 1 && span.crossoverAtStart && !crossover(a, b)
                     || i == span.points.size() - 1 && span.crossoverAtEnd && !crossover(b, a)) return false;
@@ -110,6 +114,10 @@ final class HangerEditPermissions {
             // The original head snapped to a block edge. Check the small range between
             // nominal and snapped conductor heights while the track is unavailable.
             for (int dy = -1; dy <= 1; dy++) {
+                if (span.single) {
+                    if (!segment(a.center().add(0,dy,0), b.center().add(0,dy,0), 1.0 / 32)) return false;
+                    continue;
+                }
                 if (!segment(a.supply().add(0, dy, 0), b.supply().add(0, dy, 0), 1.0 / 32)
                         || !segment(a.returnWire().add(0, dy, 0), b.returnWire().add(0, dy, 0), 1.0 / 32)) return false;
             }

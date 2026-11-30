@@ -1,4 +1,13 @@
 {
   "replace": false,
-  "values": ["powerdock:power_dock", "powerdock:pin_dock", "powerdock:rail_jumper", "powerdock:flush_rail_jumper", "powerdock:catenary_hanger", "powerdock:pantograph"]
+  "values": [
+    "powerdock:power_dock",
+    "powerdock:pin_dock",
+    "powerdock:rail_jumper",
+    "powerdock:flush_rail_jumper",
+    "powerdock:catenary_hanger",
+    "powerdock:pantograph",
+    "powerdock:single_wire_hanger",
+    "powerdock:bogey_return_contact"
+  ]
 }

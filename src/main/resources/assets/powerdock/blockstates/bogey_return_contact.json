@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "powerdock:block/bogey_return_contact",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "powerdock:block/bogey_return_contact",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "powerdock:block/bogey_return_contact",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "powerdock:block/bogey_return_contact",
+      "y": 270
+    }
+  }
+}

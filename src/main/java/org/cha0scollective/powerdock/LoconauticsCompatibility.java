@@ -133,6 +133,56 @@ final class LoconauticsCompatibility {
         }
     }
 
+    record Wheel(net.minecraft.world.phys.Vec3 position, CatenaryRoute.RailEdge edge) {}
+
+    @Nullable static Wheel wheel(ServerSubLevel body, BlockPos bogeyPos) {
+        var lookup = Registry.lookup;
+        var api = Rails.methods;
+        var wheelApi = Wheels.methods;
+        if (api == null || lookup == null || wheelApi == null) return null;
+        var local = bogeyPos.subtract(body.getPlot().getCenterBlock());
+        try {
+            var train = lookup.invoke(null, body.getUniqueId());
+            if (train == null || (boolean) api.derailed.invoke(train)
+                    || wheelApi.offTrack != null && (boolean) wheelApi.offTrack.invoke(train, local)) return null;
+            var car = api.car.invoke(train);
+            for (var bogey : (List<?>) api.bogeys.invoke(car)) {
+                if (!local.equals(wheelApi.local.invoke(bogey))) continue;
+                var rail = api.bogeyRail.invoke(bogey);
+                if (rail == null) return null;
+                var point = (TravellingPoint) api.leading.invoke(rail);
+                var graph = (com.simibubi.create.content.trains.graph.TrackGraph) wheelApi.graph.invoke(rail);
+                if (point == null || point.edge == null || graph == null || point.edge.getLength() < 1e-6) return null;
+                return new Wheel(point.edge.getPosition(graph, point.position / point.edge.getLength()), railEdge(point));
+            }
+        } catch (InvocationTargetException error) {
+            invocationFailed("bogey return contact", error);
+        } catch (ReflectiveOperationException | LinkageError error) {
+            Wheels.methods = null;
+            LogUtils.getLogger().warn("Power Dock could not identify the return contact bogey.", error);
+        }
+        return null;
+    }
+
+    private record WheelMethods(Method local, Method graph, @Nullable Method offTrack) {}
+    private static final class Wheels {
+        static WheelMethods methods = find();
+        static WheelMethods find() {
+            if (Rails.methods == null) return null;
+            try {
+                var train = Registry.lookup.getReturnType();
+                var bogey = Rails.methods.bogeyRail.getDeclaringClass();
+                Method offTrack;
+                try { offTrack = train.getMethod("isBogeyOffTrack", BlockPos.class); }
+                catch (NoSuchMethodException olderVersion) { offTrack = null; }
+                return new WheelMethods(bogey.getMethod("localPos"), Rails.methods.bogeyRail.getReturnType().getMethod("graph"), offTrack);
+            } catch (ReflectiveOperationException | LinkageError error) {
+                LogUtils.getLogger().warn("Power Dock could not find the Loconautics bogey positions.", error);
+                return null;
+            }
+        }
+    }
+
     private record KnuckleMethods(Class<?> type, Method connected, Method partnerBody, Method partnerPos) {}
 
     private static final class Knuckles {

@@ -66,6 +66,10 @@ final class CatenaryLinkOverlay {
             for (int i = 1; i < points.size(); i++) {
                 var from = points.get(i - 1);
                 var to = points.get(i);
+                if (span.single) {
+                    wire(buffer, pose, from.center().subtract(origin), to.center().subtract(origin), displayed.conflict() ? CONFLICT : SUPPLY);
+                    continue;
+                }
                 wire(buffer, pose, from.supply().subtract(origin), to.supply().subtract(origin), displayed.conflict() ? CONFLICT : SUPPLY);
                 wire(buffer, pose, from.returnWire().subtract(origin), to.returnWire().subtract(origin), displayed.conflict() ? CONFLICT : RETURN);
             }

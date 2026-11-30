@@ -56,7 +56,7 @@ public final class FeederWirePermissions {
         for (var pos : positions) {
             if (level.hasChunkAt(pos)) {
                 var state = level.getBlockState(pos);
-                feeder |= state.is(PowerDock.CATENARY_HANGER.get()) || state.is(PowerDock.HANGER_HEAD.get());
+                feeder |= state.is(PowerDock.CATENARY_HANGER.get()) || state.is(PowerDock.SINGLE_HANGER.get()) || state.is(PowerDock.HANGER_HEAD.get());
             } else {
                 if (unloaded == null) unloaded = new ArrayList<>(2);
                 unloaded.add(pos);

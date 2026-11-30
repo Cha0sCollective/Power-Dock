@@ -28,12 +28,12 @@ public final class HangerHeadBlockEntity extends BlockEntity implements IElectri
         return null;
     }
 
-    @Override public int terminalCount() { return 2; }
+    @Override public int terminalCount() { var hanger = hanger(); return hanger == null ? 0 : hanger.headPosts(); }
 
     @Override
     public ITerminalPlacement terminal(BlockState state, int index) {
         var hanger = hanger();
-        return index >= 0 && index < 2 && hanger != null && hanger.mount() != null ? hanger.mount().post(index) : null;
+        return index >= 0 && hanger != null && index < hanger.headPosts() && hanger.mount() != null ? hanger.mount().post(index) : null;
     }
 
     @Override

@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.patryk3211.powergrid.collections.ModdedBlocks;
 import org.patryk3211.powergrid.electricity.base.ElectricBlock;
 import org.patryk3211.powergrid.electricity.base.ElectricBlockEntity;
@@ -57,15 +58,23 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
 
     @Override
     public void buildCircuit(CircuitBuilder builder) {
-        builder.setTerminalCount(Math.max(terminalCount(), getElectricBehaviour()==null ? 0 : getElectricBehaviour().getExternalNodes().size()));
+        // Reserve the former negative pin(s) for saved wires. They are electrically isolated and cannot be selected.
+        int savedPins = support != null && support.terminals() ? 4 : 2;
+        int existing = getElectricBehaviour() == null ? 0 : getElectricBehaviour().getExternalNodes().size();
+        builder.setTerminalCount(Math.max(savedPins, Math.max(terminalCount(), existing)));
         positiveBridge = negativeBridge = null;
         if (support != null && support.terminals() && !clipped.external) {
             positiveBridge = builder.connect(.0001f,builder.terminalNode(0),builder.terminalNode(2));
-            negativeBridge = builder.connect(.0001f,builder.terminalNode(1),builder.terminalNode(3));
+            if (!singleWire()) negativeBridge = builder.connect(.0001f,builder.terminalNode(1),builder.terminalNode(3));
         }
     }
 
-    @Override public int terminalCount() { return wiring==null ? 2 : wiring.count(support!=null && support.terminals()); }
+    int headPosts() { return singleWire() ? 1 : 2; }
+
+    @Override public int terminalCount() {
+        int posts = headPosts();
+        return wiring == null ? posts : wiring.count(support != null && support.terminals(), posts);
+    }
 
     boolean internalBridge(Object wire) { return wire==positiveBridge || wire==negativeBridge; }
 
@@ -87,7 +96,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
 
     @Override
     public ITerminalPlacement terminal(BlockState state, int index) {
-        if (index < 0 || index >= terminalCount()) return null;
+        if (index < 0 || index >= terminalCount() || singleWire() && (index == 1 || index == 3)) return null;
         if (index >= 2) return wiring.terminal(frame(), index);
         if (mount == null) return CatenaryBlock.hangerPost(state.getValue(BlockStateProperties.HORIZONTAL_FACING), index);
         return headOffset == 0 ? mount.post(index) : mount.post(index).offset(0, headOffset, 0);
@@ -102,7 +111,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
 
     @Override
     public int terminalIndexAt(BlockState state, Vec3 point) {
-        for (int i = 0; i < 2; i++) if (terminal(state, i).check(point)) return i;
+        for (int i = 0; i < headPosts(); i++) if (terminal(state, i).check(point)) return i;
         for (var entry : wiring.bodies(frame()).entrySet()) {
             var local = entry.getValue().local(point);
             if (Math.abs(local.x) <= 1.00001 && Math.abs(local.y) <= 1.00001
@@ -193,10 +202,26 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         }
     }
 
+    VoxelShape headShape(boolean outline) {
+        if (singleWire()) return frame().steadyHeadShape();
+        return outline ? mount.outline : mount.shape;
+    }
+
     FrameStyle support() { return support; }
 
     HangerFrame frame() {
-        if (cachedFrame == null && fixtureHead() != null) cachedFrame = layout(fixture(), support);
+        if (cachedFrame == null) {
+            if (fixtureHead() != null) {
+                cachedFrame = layout(fixture(), support);
+            } else if (singleWire()) {
+                var facing = getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
+                var across = Vec3.atLowerCornerOf(facing.getClockWise().getNormal());
+                var base = new Vec3(.5, 0, .5);
+                var idle = new HangerFixture(base.add(0, HangerFixture.FIXTURE_LIFT, 0),
+                        across.scale(CatenarySpan.HALF_SPACING), base, -height, width, true);
+                cachedFrame = new HangerFrame(idle, FrameStyle.FLOATING, across);
+            }
+        }
         return cachedFrame;
     }
 
@@ -215,10 +240,12 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
 
     private HangerFrame layout(HangerFixture fixture, FrameStyle style, int mask, boolean legacyLayout) {
         var across = mount == null ? fixture.contactSpacing() : new Vec3(Math.cos(mount.yaw), 0, -Math.sin(mount.yaw));
+        if (singleWire() && mount == null)
+            across = Vec3.atLowerCornerOf(getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING).getClockWise().getNormal());
         Vec3[] ends = null;
         if (mask != 0) {
             ends = new Vec3[2];
-            for (int i=0;i<2;i++) ends[i] = mount == null ? CatenaryBlock.hangerPost(getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING), i).getOrigin()
+            for (int i=0;i<headPosts();i++) ends[i] = mount == null ? CatenaryBlock.hangerPost(getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING), i).getOrigin()
                     : mount.post(i).getOrigin().add(fixture.housing().subtract(mount.housing));
         }
         var gridRail = mount == null || legacyLayout ? null : mount.gridRail();
@@ -274,7 +301,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
             int delta=updatedHeight-height;
             var shift=new Vec3(0,mount==null ? 0 : offsetAtHeight(updatedHeight)-headOffset,0);
             var proposed=layout(new HangerFixture(old.wireCenter().add(0,delta,0),old.contactSpacing(),
-                    old.housing().add(shift),old.railY(),updatedWidth),support);
+                    old.housing().add(shift),old.railY(),updatedWidth,singleWire()),support);
             if (player != null && !mayChangeFrame(server, player, proposed)) return false;
             if(!clipped.fits(this,proposed,player) || !wiring.validate(this,proposed,shift,player)) {
                 if (player != null) player.displayClientMessage(Component.translatable("message.powerdock.hanger_blocked"), true);
@@ -310,13 +337,15 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         var wires = head.center().subtract(origin);
         var housing = mount == null ? new Vec3(0.5, 0, 0.5) : mount.housing.add(0, headOffset, 0);
         var railY = mount == null ? wires.y - height : mount.rail.y;
-        return new HangerFixture(wires, head.across(), housing, railY, width);
+        return new HangerFixture(wires, head.across(), housing, railY, width, singleWire());
     }
 
     @Nullable private CatenarySpan.Head fixtureHead() {
         if (wireHead != null) return wireHead;
         return mount == null ? null : mount.wireHead(worldPosition, height);
     }
+
+    boolean singleWire() { return getBlockState().is(PowerDock.SINGLE_HANGER.get()); }
 
     LinkPlan planLink(CatenaryHangerBlockEntity other) {
         return planLink(other, List.of());
@@ -328,6 +357,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
             return LinkPlan.rejected("invalid_route");
         }
         var lines = CatenaryLines.get(server);
+        if (singleWire() != other.singleWire()) return LinkPlan.rejected("different_hangers");
         var choice = CatenaryRoute.choose(server, worldPosition, other.worldPosition, waypoints);
         var path = choice.route();
         if (path == null) return LinkPlan.rejected(choice.needsWaypoint() ? "choose_waypoint" : "invalid_route");
@@ -348,7 +378,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
 
         CatenaryLayout.Span span(UUID id) {
             return new CatenaryLayout.Span(id, source.getBlockPos(), destination.getBlockPos(),
-                    source.height, destination.height, route);
+                    source.height, destination.height, route, source.singleWire());
         }
 
         void commit(UUID id) {

@@ -99,10 +99,12 @@ final class CatenaryBlock<T extends ElectricBlockEntity> extends ElectricBlock i
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        if (state.getValue(TRACK_ALIGNED) && level.getBlockEntity(pos) instanceof CatenaryHangerBlockEntity hanger
-                && hanger.mount() != null) return hanger.hasRaisedHead() ? Shapes.empty() : hanger.mount().outline;
+        if (type == CatenaryHangerBlockEntity.class && level.getBlockEntity(pos) instanceof CatenaryHangerBlockEntity hanger
+                && (hanger.singleWire() || state.getValue(TRACK_ALIGNED) && hanger.mount() != null))
+            return hanger.hasRaisedHead() ? Shapes.empty() : hanger.headShape(true);
         var facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
         if (type == CatenaryHangerBlockEntity.class) {
+            if (state.is(PowerDock.SINGLE_HANGER.get())) return hangerPost(facing, 0).getShape();
             return Shapes.or(HANGER_CASE, hangerPost(facing, 0).getShape(), hangerPost(facing, 1).getShape());
         }
         return Shapes.or(CASE, POSTS.get(facing, 0).getShape(), POSTS.get(facing, 1).getShape());
@@ -112,7 +114,7 @@ final class CatenaryBlock<T extends ElectricBlockEntity> extends ElectricBlock i
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         if (level.getBlockEntity(pos) instanceof CatenaryHangerBlockEntity hanger) {
             if (hanger.hasRaisedHead()) return Shapes.empty();
-            if (state.getValue(TRACK_ALIGNED) && hanger.mount() != null) return hanger.mount().shape;
+            if (hanger.singleWire() || state.getValue(TRACK_ALIGNED) && hanger.mount() != null) return hanger.headShape(false);
         }
         return super.getCollisionShape(state, level, pos, context);
     }
@@ -133,12 +135,12 @@ final class CatenaryBlock<T extends ElectricBlockEntity> extends ElectricBlock i
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
-    @Override public int terminalCount() { return 2; }
+    @Override public int terminalCount() { return this == PowerDock.SINGLE_HANGER.get() ? 1 : 2; }
 
     @Override
     public ITerminalPlacement terminal(BlockState state, int index) {
         var posts = type == CatenaryHangerBlockEntity.class ? HANGER_POSTS : POSTS;
-        return index >= 0 && index < 2 ? posts.get(state.getValue(BlockStateProperties.HORIZONTAL_FACING), index) : null;
+        return index >= 0 && index < terminalCount() ? posts.get(state.getValue(BlockStateProperties.HORIZONTAL_FACING), index) : null;
     }
 
     @Override public Class<T> getBlockEntityClass() { return type; }

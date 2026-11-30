@@ -3,7 +3,10 @@ package org.cha0scollective.powerdock;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-public record HangerFixture(Vec3 wireCenter, Vec3 contactSpacing, Vec3 housing, double railY, int width) {
+public record HangerFixture(Vec3 wireCenter, Vec3 contactSpacing, Vec3 housing, double railY, int width, boolean single) {
+    public HangerFixture(Vec3 wireCenter, Vec3 contactSpacing, Vec3 housing, double railY, int width) {
+        this(wireCenter, contactSpacing, housing, railY, width, false);
+    }
     static final double BEAM_RISE = 10.0 / 16;
     static final double CROSSBAR_HALF_HEIGHT = 1.0 / 16;
     static final double FIXTURE_LIFT = 1 - BEAM_RISE - CROSSBAR_HALF_HEIGHT;

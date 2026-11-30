@@ -15,7 +15,7 @@ import org.patryk3211.powergrid.electricity.wire.WireEndpointType;
 
 import javax.annotation.Nullable;
 
-public record CatenaryContacts(ServerLevel level, ElectricWire supply, ElectricWire returnWire) {
+public record CatenaryContacts(ServerLevel level, ElectricWire supply, @Nullable ElectricWire returnWire) {
     @Nullable
     public static CatenaryContacts close(ServerLevel level, Terminals from, Terminals to,
                                          float supplyResistance, float returnResistance) {
@@ -31,16 +31,22 @@ public record CatenaryContacts(ServerLevel level, ElectricWire supply, ElectricW
         return returnWire == null ? null : new CatenaryContacts(level, supply, returnWire);
     }
 
+    @Nullable
+    static CatenaryContacts liveOnly(ServerLevel level, Terminals from, Terminals to, float resistance) {
+        var live = GlobalElectricNetworks.getWorldNetworks(level).makeSimpleWire(from.supply, to.supply, resistance);
+        return live == null ? null : new CatenaryContacts(level, live, null);
+    }
+
     boolean live() {
-        return supply.getNetwork() != null && returnWire.getNetwork() != null;
+        return supply.getNetwork() != null && (returnWire == null || returnWire.getNetwork() != null);
     }
 
     public void open() {
         remove(level, supply);
-        remove(level, returnWire);
+        if (returnWire != null) remove(level, returnWire);
     }
 
-    private static void remove(ServerLevel level, ElectricWire wire) {
+    static void remove(ServerLevel level, ElectricWire wire) {
         var network = wire.getNetwork();
         if (network == null) return;
         wire.remove();

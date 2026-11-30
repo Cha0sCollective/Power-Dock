@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'org.cha0scollective.powerdock'
-version = '0.4.1'
+version = '0.4.2-single-wire-test.4'
 base { archivesName = 'power-dock' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 def minimumSableVersion = '2.0.5'
@@ -91,7 +91,7 @@ neoForge {
                 systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_lifecycle_tests'
                 systemProperty 'powerdock.test.lifecyclePhase', lifecyclePhase
             } else if (loconauticsTestMods != null) {
-                systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_loconautics_tests'
+                systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('singleWireTest').isPresent() ? 'powerdock_single_wire' : 'powerdock_loconautics_tests'
             } else {
                 systemProperty 'neoforge.enabledGameTestNamespaces',
                         withComputerCraft ? 'powerdock_cc_tests' : 'powerdock_tests'

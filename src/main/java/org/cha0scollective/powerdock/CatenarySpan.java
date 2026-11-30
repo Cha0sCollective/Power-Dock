@@ -26,6 +26,8 @@ final class CatenarySpan {
     static final double MAX_RISE = 5.5;
     private final BlockPos end;
     final List<Head> points;
+    boolean single;
+    List<Vec3> rails = List.of();
     final AABB renderBounds;
     final boolean crossoverAtStart;
     final boolean crossoverAtEnd;
@@ -63,6 +65,15 @@ final class CatenarySpan {
             var segment = new Segment(this, i - 1, first, last);
             segments.add(segment);
             segment.forCells(chunks::add);
+        }
+    }
+
+    void useRailReturn(List<Vec3> rail) {
+        single = true;
+        rails = rail;
+        for (int i = 1; i < points.size(); i++) {
+            supplyDistance[i] = distance[i];
+            returnDistance[i] = returnDistance[i-1] + rail.get(i-1).distanceTo(rail.get(i));
         }
     }
 
@@ -136,6 +147,30 @@ final class CatenarySpan {
     static final class Index {
         private final Map<Long, Set<Segment>> cells = new HashMap<>();
 
+        @Nullable
+        Contact railContact(Vec3 wheel, Predicate<CatenarySpan> onEdge) {
+            var local = cells.get(new ChunkPos(BlockPos.containing(wheel)).toLong());
+            if (local == null) return null;
+            Contact best = null;
+            for (var segment : local) {
+                var span = segment.span;
+                if (!span.single || !onEdge.test(span)) continue;
+                int i = segment.number;
+                var a = span.rails.get(i);
+                var delta = span.rails.get(i + 1).subtract(a);
+                double length = delta.lengthSqr();
+                if (length < 1e-10) continue;
+                double t = wheel.subtract(a).dot(delta) / length;
+                if (t < -1e-5 || t > 1.00001) continue;
+                t = Math.clamp(t, 0, 1);
+                double error = wheel.distanceToSqr(a.add(delta.scale(t)));
+                if (error > 0.0625 || best != null && best.score <= error) continue;
+                var head = new Head(segment.first.center.lerp(segment.second.center,t), segment.first.across);
+                best = new Contact(span, head, span.at(i,t), error);
+            }
+            return best;
+        }
+
         void add(CatenarySpan span) {
             for (var segment : span.segments) {
                 segment.forCells(cell -> cells.computeIfAbsent(cell, unused -> new HashSet<>()).add(segment));
@@ -196,6 +231,7 @@ final class CatenarySpan {
         var data = new ListTag();
         var origin = Vec3.atLowerCornerOf(end);
         for (var point : points) data.add(point.write(origin));
+        if (single) data.getCompound(0).putBoolean("Single", true);
         if (crossoverAtStart) data.getCompound(0).putBoolean("Crossover", true);
         if (crossoverAtEnd) data.getCompound(data.size() - 1).putBoolean("Crossover", true);
         return data;
@@ -211,8 +247,10 @@ final class CatenarySpan {
             if (head == null) return null;
             points.add(head);
         }
-        return new CatenarySpan(end, List.copyOf(points), entries.getCompound(0).getBoolean("Crossover"),
+        var span = new CatenarySpan(end, List.copyOf(points), entries.getCompound(0).getBoolean("Crossover"),
                 entries.getCompound(entries.size() - 1).getBoolean("Crossover"));
+        span.single = entries.getCompound(0).getBoolean("Single");
+        return span;
     }
 
     record Head(Vec3 center, Vec3 across) {

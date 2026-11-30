@@ -44,6 +44,12 @@ With Create Simulated installed, right-click a Swivel Bearing with the Slip Ring
 
 Hover over the kit in your inventory and hold the Ponder key (W by default) to see both pairs wired before the bearing makes a full turn.
 
+### Single-wire prototype
+
+Use a **Single-Wire Catenary Hanger** from the Power Dock creative tab. Its insulated side arm holds one contact wire above the middle of the track. Wire generator positive to the hanger’s one copper post. Connect generator negative to a **Power Grid Grounding Rod** set in suitable ground. Link two single-wire hangers with bare copper wire. The bogey contact completes the return through PG’s ground while its wheel is on that single-wire route. Set the rod on solid ground. Copper embedded around the electrode can lower its resistance. If the motor loses voltage under load, check the rod and its surroundings. On worlds from earlier single-wire prototypes, move the old negative feeder lead to a grounding rod.
+
+Right-click a horizontal face of a bogey with the **Bogey Return Contact**. Wire its copper post to the motorâ€™s negative terminal. Wire both pantograph posts to the matching motor terminals as usual. This lets the same locomotive use single-wire and two-wire sections. Place the last single-wire hanger and first two-wire hanger close together so the locomotive can coast across the section break.
+
 ### Loconautics trains
 
 Train support was tested with Create: Loconautics 0.1.3 Beta and Create Simulated 1.3.0. Install both to use the train features. CC: Tweaked 1.120.2 is optional for wired data.
@@ -85,7 +91,7 @@ On straight rails that follow the block grid, pole and portal feet land at block
 
 For a manual feed, hold a Power Grid **Wire Connector** and point at an exposed steel flange, web, or diagonal brace. The outline shows where it will sit. Right-click to fit it. Use normal PG wire clicks to route positive and negative through separate fittings to the two overhead posts. Each fitting is its own junction. Disconnect its wires and sneak-right-click with a wrench to recover it.
 
-To run visible insulated leads on a cantilever or portal, start with **Feed posts** off. Hold a stack of Power Grid Insulated Copper Wire and sneak-right-click the mast or arm twice. The first click fits the positive lead and the second fits the negative. Small clips hold each continuous wire along the steel. Connect your supply to the matching copper posts at the foot. On a portal, **Side** chooses the leg.
+To run visible insulated leads on a cantilever or portal, start with **Feed posts** off. A single-wire hanger takes one live lead. For a double-wire hanger, fit both leads as follows. Hold a stack of Power Grid Insulated Copper Wire and sneak-right-click the mast or arm twice. The first click fits the positive lead and the second fits the negative. Small clips hold each continuous wire along the steel. Connect your supply to the matching copper posts at the foot. On a portal, **Side** chooses the leg.
 
 To cut one lead, right-click its insulation or one of its clips on the pole or arm with Power Grid Wire Cutters. The crosshair label identifies the positive or negative lead. You can also sneak-right-click it with a Create wrench to return the wire to your inventory.
 

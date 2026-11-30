@@ -33,8 +33,8 @@ final class FrameWiring {
     int rejected = -1;
 
     Map<Integer, TubeFitting> fittings() { return Collections.unmodifiableMap(fittings); }
-    int count(boolean posts) {
-        int count = posts ? 4 : 2;
+    int count(boolean posts, int headPosts) {
+        int count = posts ? 2 + headPosts : headPosts;
         for (var index : fittings.keySet()) count = Math.max(count, index+1);
         return count;
     }
@@ -49,7 +49,7 @@ final class FrameWiring {
             bodies.clear();
             terminals.clear();
             cached = frame;
-            if (frame != null) for (int i = 2;i<count(frame.feedPlate != null);i++) {
+            if (frame != null) for (int i = 2;i<count(frame.feedPlate != null, frame.steadyArmModel != null ? 1 : 2);i++) {
                 var part = body(i, frame);
                 if (part != null) {
                     bodies.put(i, part);
@@ -121,8 +121,8 @@ final class FrameWiring {
         var before = bodies(hanger.frame());
         var newEnds = new HashMap<Integer, Vec3>();
         var fitted = new LinkedHashMap<Integer, HangerFrame.Member>();
-        for (int i = 0;i<2;i++) newEnds.put(i, hanger.terminal(hanger.getBlockState(), i).getOrigin().add(headShift).add(origin));
-        for (int index = 2;index<count(next.feedPlate != null);index++) {
+        for (int i = 0;i<hanger.headPosts();i++) newEnds.put(i, hanger.terminal(hanger.getBlockState(), i).getOrigin().add(headShift).add(origin));
+        for (int index = 2;index<count(next.feedPlate != null, hanger.headPosts());index++) {
             var part = body(index, next);
             if (part == null) {
                 if (fittings.containsKey(index)) return reject(index);

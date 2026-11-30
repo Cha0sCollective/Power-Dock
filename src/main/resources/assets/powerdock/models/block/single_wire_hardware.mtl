@@ -1,0 +1,3 @@
+newmtl hardware
+Kd 1 1 1
+map_Kd powerdock:block/single_wire_hardware

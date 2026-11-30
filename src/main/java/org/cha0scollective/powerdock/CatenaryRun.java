@@ -6,6 +6,10 @@ import net.minecraft.world.phys.Vec3;
 import org.cha0scollective.powerdock.CatenaryContacts.Terminals;
 import org.cha0scollective.powerdock.CatenarySpan.Distance;
 
+import org.patryk3211.powergrid.electricity.GlobalElectricNetworks;
+import org.patryk3211.powergrid.electricity.sim.ElectricWire;
+import org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -13,12 +17,13 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/** Maintains the PG resistors of one physical pair of wires, including moving pickups. */
+/** Maintains the PG resistors along a single- or double-wire run, including moving pickups. */
 final class CatenaryRun {
     private static final double TOUCH = 1e-4;
     private static final float MIN_RESISTANCE = 1e-7f;
     private static final float SHOE_RESISTANCE = 0.04f;
 
+    private final boolean single;
     private final Distance end;
     private final ServerLevel level;
     private final Terminals from;
@@ -28,7 +33,8 @@ final class CatenaryRun {
     private final Map<Section, CatenaryContacts> connections = new HashMap<>();
     private Set<Terminals> splitPoints = Set.of();
 
-    CatenaryRun(ServerLevel level, Distance end, Terminals from, Terminals to, double resistancePerBlock) {
+    CatenaryRun(ServerLevel level, Distance end, Terminals from, Terminals to, double resistancePerBlock, boolean single) {
+        this.single = single;
         this.level = level;
         this.end = end;
         this.from = from;
@@ -36,8 +42,12 @@ final class CatenaryRun {
         this.resistancePerBlock = resistancePerBlock;
     }
 
-    void move(BlockPos pickup, Distance at, Vec3 position) {
+    enum Shoe { BOTH, ROOF }
+
+    void move(BlockPos pickup, Distance at, Vec3 position, Shoe shoe) {
         var tap = pickups.computeIfAbsent(pickup, unused -> new Pickup());
+        if (tap.shoe != shoe) tap.disconnect();
+        tap.shoe = shoe;
         tap.at = at;
         tap.position = position;
     }
@@ -49,7 +59,7 @@ final class CatenaryRun {
 
     boolean livePickup(BlockPos pickup) {
         var plate = pickups.get(pickup);
-        return plate != null && plate.contacts != null && plate.contacts.live();
+        return plate != null && plate.live();
     }
 
     void update() {
@@ -96,11 +106,12 @@ final class CatenaryRun {
             float returnWire = resistance(length.returnWire());
             var wire = connections.get(section);
             if (wire == null) {
-                var connection = CatenaryContacts.close(level, section.from, section.to, supply, returnWire);
+                var connection = single ? CatenaryContacts.liveOnly(level, section.from, section.to, supply)
+                        : CatenaryContacts.close(level, section.from, section.to, supply, returnWire);
                 if (connection != null) connections.put(section, connection);
             } else {
                 if (wire.supply().getResistance() != supply) wire.supply().setResistance(supply);
-                if (wire.returnWire().getResistance() != returnWire) wire.returnWire().setResistance(returnWire);
+                if (wire.returnWire() != null && wire.returnWire().getResistance() != returnWire) wire.returnWire().setResistance(returnWire);
             }
         });
         for (var terminal : splitPoints) if (!retained.contains(terminal)) terminal.retire(level);
@@ -126,16 +137,32 @@ final class CatenaryRun {
         Distance at;
         Vec3 position;
         Terminals terminals;
+        Shoe shoe;
         CatenaryContacts contacts;
+        ElectricWire lead;
+        ServerLevel level;
+
+        boolean live() {
+            return contacts != null && contacts.live() || lead != null && lead.getNetwork() != null;
+        }
 
         void attach(ServerLevel level, BlockPos pos, Terminals tap) {
-            if (tap.equals(terminals) && contacts != null && contacts.live()) return;
+            if (tap.equals(terminals) && live()) return;
             disconnect();
             terminals = tap;
-            contacts = CatenaryContacts.close(level, tap, Terminals.block(pos), SHOE_RESISTANCE, SHOE_RESISTANCE);
+            this.level = level;
+            if (shoe == Shoe.BOTH) {
+                contacts = CatenaryContacts.close(level, tap, Terminals.block(pos), SHOE_RESISTANCE, SHOE_RESISTANCE);
+            } else {
+                var grid = GlobalElectricNetworks.getWorldNetworks(level);
+                var onTrain = new BlockWireEndpoint(pos, 0);
+                lead = grid.makeSimpleWire(tap.supply(), onTrain, SHOE_RESISTANCE);
+            }
         }
 
         void disconnect() {
+            if (lead != null) CatenaryContacts.remove(level, lead);
+            lead = null;
             if (contacts != null) contacts.open();
             contacts = null;
             terminals = null;

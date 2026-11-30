@@ -54,6 +54,14 @@ public final class PowerDock {
     static final Supplier<CatenaryBlock<CatenaryHangerBlockEntity>> CATENARY_HANGER = BLOCKS.registerBlock("catenary_hanger",
             properties -> new CatenaryBlock<>(properties, CatenaryHangerBlockEntity.class, () -> PowerDock.CATENARY_HANGER_ENTITY.get()),
             jumperProperties().dynamicShape());
+    static final Supplier<CatenaryBlock<CatenaryHangerBlockEntity>> SINGLE_HANGER = BLOCKS.registerBlock("single_wire_hanger",
+            properties -> new CatenaryBlock<>(properties, CatenaryHangerBlockEntity.class, () -> PowerDock.CATENARY_HANGER_ENTITY.get()),
+            jumperProperties().dynamicShape());
+    static final Supplier<BogeyReturnBlock> BOGEY_RETURN = BLOCKS.registerBlock("bogey_return_contact",
+            BogeyReturnBlock::new, jumperProperties());
+    static final Supplier<BlockEntityType<BogeyReturnContact>> BOGEY_RETURN_ENTITY =
+            BLOCK_ENTITIES.register("bogey_return_contact", () -> BlockEntityType.Builder
+                    .of(BogeyReturnContact::new, BOGEY_RETURN.get()).build(null));
     static final Supplier<HangerHeadBlock> HANGER_HEAD = BLOCKS.registerBlock("catenary_hanger_head",
             HangerHeadBlock::new, jumperProperties().dynamicShape().noLootTable());
     static final Supplier<BlockEntityType<HangerHeadBlockEntity>> HANGER_HEAD_ENTITY =
@@ -64,7 +72,7 @@ public final class PowerDock {
             jumperProperties());
     static final Supplier<BlockEntityType<CatenaryHangerBlockEntity>> CATENARY_HANGER_ENTITY =
             BLOCK_ENTITIES.register("catenary_hanger", () -> BlockEntityType.Builder
-                    .of(CatenaryHangerBlockEntity::new, CATENARY_HANGER.get()).build(null));
+                    .of(CatenaryHangerBlockEntity::new, CATENARY_HANGER.get(), SINGLE_HANGER.get()).build(null));
     static final Supplier<BlockEntityType<PantographBlockEntity>> PANTOGRAPH_ENTITY =
             BLOCK_ENTITIES.register("pantograph", () -> BlockEntityType.Builder
                     .of(PantographBlockEntity::new, PANTOGRAPH.get()).build(null));
@@ -89,7 +97,9 @@ public final class PowerDock {
         var pinItem = ITEMS.registerSimpleBlockItem("pin_dock", PIN_DOCK);
         var jumperItem = ITEMS.registerSimpleBlockItem("rail_jumper", RAIL_JUMPER);
         var flushJumperItem = ITEMS.registerSimpleBlockItem("flush_rail_jumper", FLUSH_RAIL_JUMPER);
-        var hangerItem = ITEMS.register("catenary_hanger", () -> new CatenaryHangerItem(new Item.Properties()));
+        var hangerItem = ITEMS.register("catenary_hanger", () -> new CatenaryHangerItem(CATENARY_HANGER.get(), new Item.Properties()));
+        var singleHanger = ITEMS.register("single_wire_hanger", () -> new CatenaryHangerItem(SINGLE_HANGER.get(), new Item.Properties()));
+        var wheelBrush = ITEMS.registerSimpleBlockItem("bogey_return_contact", BOGEY_RETURN);
         var pantographItem = ITEMS.registerSimpleBlockItem("pantograph", PANTOGRAPH);
         CREATIVE_TABS.register("main", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.powerdock"))
@@ -100,6 +110,8 @@ public final class PowerDock {
                     output.accept(jumperItem.get());
                     output.accept(flushJumperItem.get());
                     output.accept(hangerItem.get());
+                    output.accept(singleHanger.get());
+                    output.accept(wheelBrush.get());
                     output.accept(pantographItem.get());
                     if (ModList.get().isLoaded("simulated")) output.accept(kit.get());
                 })

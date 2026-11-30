@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 final class CatenaryNetwork {
     private static final float POST_RESISTANCE = 0.0001f;
     private final ServerLevel level;
+    private final boolean single;
     private final double resistancePerBlock;
     private final Map<CatenaryLayout.Joint, Terminals> junctions = new HashMap<>();
     private final Map<BlockPos, CatenaryLayout.Joint> posts = new HashMap<>();
@@ -46,15 +47,16 @@ final class CatenaryNetwork {
     private boolean rebuild = true;
     private final BlockPos anchor;
 
-    CatenaryNetwork(ServerLevel level, List<CatenaryLayout.Run> layout) {
+    CatenaryNetwork(ServerLevel level, List<CatenaryLayout.Run> layout, boolean single) {
+        this.single = single;
         this.level = level;
         var copper = WireRegistry.forItem(level, BuiltInRegistries.ITEM.get(CatenaryWireUse.COPPER_WIRE));
         resistancePerBlock = copper == null ? 0.00075 : copper.resistancePerItem() * copper.itemsPerMeter();
-        for (var entry : orient(layout).entrySet()) {
+        for (var entry : orient(layout, single).entrySet()) {
             var run = entry.getKey();
             var span = entry.getValue();
-            addEnds(run.from(), span.points.getFirst());
-            addEnds(run.to(), span.points.getLast());
+            addEnds(run.from(), span.points.getFirst(), single);
+            addEnds(run.to(), span.points.getLast(), single);
             var rails = run.key().stream().map(CatenaryLayout.Fragment::edge).collect(Collectors.toUnmodifiableSet());
             var wire = new Wire(UUID.randomUUID(), span, run.from(), run.to(), rails);
             wires.put(span, wire);
@@ -69,10 +71,11 @@ final class CatenaryNetwork {
     Map<CatenarySpan, Wire> wires() { return wires; }
     List<Vec3> wireEnds(BlockPos pos) { return List.copyOf(hangerEnds.getOrDefault(pos, List.of())); }
 
-    private void addEnds(CatenaryLayout.Joint joint, CatenarySpan.Head head) {
+    private void addEnds(CatenaryLayout.Joint joint, CatenarySpan.Head head, boolean single) {
         for (var hanger : joint.hangers().keySet()) {
             posts.put(hanger, joint);
             var ends = hangerEnds.computeIfAbsent(hanger, unused -> new ArrayList<>());
+            if (single) { ends.add(head.center()); continue; }
             ends.add(head.supply());
             ends.add(head.returnWire());
         }
@@ -119,9 +122,9 @@ final class CatenaryNetwork {
         var real = Terminals.block(pos);
         var contact = postConnections.get(pos);
         return hasOutsideWires(real.supply(), contact == null ? null : contact.supply(),hanger)
-                || hasOutsideWires(real.returnWire(), contact == null ? null : contact.returnWire(),hanger)
+                || !single && hasOutsideWires(real.returnWire(), contact == null ? null : contact.returnWire(),hanger)
                 || hanger.support().terminals() && (hasOutsideWires(new BlockWireEndpoint(pos,2),null,hanger)
-                || hasOutsideWires(new BlockWireEndpoint(pos,3),null,hanger));
+                || !single && hasOutsideWires(new BlockWireEndpoint(pos,3),null,hanger));
     }
 
     private boolean hasOutsideWires(IWireEndpoint end, ElectricWire owned,CatenaryHangerBlockEntity hanger) {
@@ -139,18 +142,19 @@ final class CatenaryNetwork {
 
     Set<BlockPos> pickupPositions() { return pickups.keySet(); }
 
-    boolean move(BlockPos pos, Contact contact) {
+    boolean move(BlockPos pos, Contact contact, CatenaryRun.Shoe shoe) {
         var pickup = pickups.get(pos);
         if (pickup == null) {
             boolean wasLive = shouldSolve();
             pickup = new Pickup();
             pickups.put(pos, pickup);
             if (wasLive != shouldSolve()) rebuild = true;
-        } else if (pickup.contact.span() == contact.span() && pickup.contact.at().equals(contact.at())
+        } else if (pickup.contact.span() == contact.span() && pickup.contact.at().equals(contact.at()) && pickup.shoe == shoe
                 && pickup.circuit != null && pickup.circuit.livePickup(pos)) {
             return false;
         }
         pickup.contact = contact;
+        pickup.shoe = shoe;
         if (!rebuild) positionPickup(pos, pickup);
         return true;
     }
@@ -170,8 +174,10 @@ final class CatenaryNetwork {
         for (var pos : pendingPosts) {
             if (circuits.isEmpty() || !needsPostConnection(pos)) continue;
             openPost(pos);
-            var contact = CatenaryContacts.close(level, terminals(posts.get(pos)), Terminals.block(pos),
-                    POST_RESISTANCE, POST_RESISTANCE);
+            var joint = terminals(posts.get(pos));
+            var post = Terminals.block(pos);
+            var contact = single ? CatenaryContacts.liveOnly(level, joint, post, POST_RESISTANCE)
+                    : CatenaryContacts.close(level, joint, post, POST_RESISTANCE, POST_RESISTANCE);
             if (contact != null) postConnections.put(pos, contact);
         }
         pendingPosts.clear();
@@ -234,7 +240,7 @@ final class CatenaryNetwork {
         var chain = new Chain(start, joint, List.copyOf(parts));
         var circuit = circuits.get(chain);
         if (circuit == null) {
-            circuit = new CatenaryRun(level, length, terminals(start), terminals(joint), resistancePerBlock);
+            circuit = new CatenaryRun(level, length, terminals(start), terminals(joint), resistancePerBlock, single);
             changed.add(circuit);
         }
         wanted.put(chain, circuit);
@@ -253,7 +259,7 @@ final class CatenaryNetwork {
             var part = placement.part;
             var position = pickup.contact.at();
             if (!part.forward) position = part.wire.span.length().minus(position);
-            circuit.move(pos, part.offset.plus(position), pickup.contact.head().center());
+            circuit.move(pos, part.offset.plus(position), pickup.contact.head().center(), pickup.shoe);
             changed.add(circuit);
         }
     }
@@ -285,10 +291,11 @@ final class CatenaryNetwork {
 
     private static final class Pickup {
         Contact contact;
+        CatenaryRun.Shoe shoe;
         CatenaryRun circuit;
     }
 
-    static Map<CatenaryLayout.Run, CatenarySpan> orient(List<CatenaryLayout.Run> layout) {
+    static Map<CatenaryLayout.Run, CatenarySpan> orient(List<CatenaryLayout.Run> layout, boolean single) {
         Map<CatenaryLayout.Joint, List<End>> adjacent = new LinkedHashMap<>();
         Map<CatenaryLayout.Run, CatenarySpan> geometry = new LinkedHashMap<>();
         for (var run : layout) {
@@ -296,10 +303,12 @@ final class CatenaryNetwork {
             if (rail.size() < 2) continue;
             var span = CatenarySpan.createAligned(BlockPos.containing(run.to().rail()), rail, run.departure(), run.arrival(),
                     run.from().height(), run.to().height());
+            if (single) span.useRailReturn(rail);
             geometry.put(run, span);
             adjacent.computeIfAbsent(run.from(), unused -> new ArrayList<>()).add(new End(run, true));
             adjacent.computeIfAbsent(run.to(), unused -> new ArrayList<>()).add(new End(run, false));
         }
+        if (single) return geometry;
         var orientation = new Orientation();
         // Keep every possible conductor on its original side through virtual turnouts. Real hangers can house crossovers.
         for (boolean virtual : new boolean[]{true, false}) {
