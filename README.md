@@ -54,6 +54,8 @@ Right-click a horizontal face of a bogey with the **Bogey Return Contact**. Wire
 
 This branch prototypes SimuRail alongside Loconautics. Install the train mod you want to play with and its required dependencies. You can use the same Power Dock jar with either mod or both together. CC: Tweaked is optional for wired data.
 
+For an unattended SimuRail train, right-click the physics bogey with an empty hand and enable **Force Loading**. Keep the generator and its connection to the feeder loaded. The train can then load the track as it travels. With the default bogey setting, the train can unload when it leaves the loaded area.
+
 Mount matching docks facing each other on the carriage and on a station or Sable ship. Stop alongside the dock or under an overhead dock, with a clear gap of up to 1½ blocks between their faces. Arm both sides. The arms adjust to small offsets and the rails continue to guide the carriage. The circuit opens when the carriage moves out of reach or either dock is disarmed.
 
 ### Rail Jumpers
@@ -133,6 +135,8 @@ Run `./gradlew runGameTestServer` for the focused docking tests with Sable 2.0.6
 Use `-PloconauticsTestMods=/path/to/mods` to run the carriage tests with Loconautics 0.1.3 Beta and Create Simulated 1.3.0 jars in that folder. These tests cover overhead power through curves, grades, and unloaded hanger chunks, plus power pickup at an unattended scheduled stop. Add `-PwithComputerCraft=true` to also check wired data through the Rail Jumpers.
 
 For the SimuRail prototype, build the jar once. Pass `-PpowerDockTestJar=/path/to/the.jar` to each `runGameTestServer` run to test the same binary. Use `-PsimurailTestMods=/path/to/mods` with SimuRail 0.1.5 and Simulated 1.3.2. Add `-PloconauticsTestMods=/path/to/mods` to load Loconautics 0.1.4BETA in the same server. Add `-PwithComputerCraft=true` to check packets across the jumpers. For Loconautics alone, use `-PloconauticsTestMods=/path/to/mods -PsingleWireTest`. For an ordinary Sable ship with neither train mod, use `-PtrainBaselineTest`.
+
+Add `-PtrainRouteTest` to the packaged-jar command with both train mod folders to run four focused checks. They cover a powered SimuRail turnout, an unloaded destination with bogey Force Loading off and on, and a SimuRail locomotive hauling a Loconautics carriage with automatic couplers and powered rail jumpers.
 
 Run `python tools/test_dock_restart.py --sable 2.0.6` to test a clean restart and an abrupt stop after a saved checkpoint. The runner starts fresh server processes and keeps the disposable worlds and logs in `build/dock-restart`.
 

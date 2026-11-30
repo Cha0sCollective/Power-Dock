@@ -15,6 +15,10 @@ def loconauticsTestMods = providers.gradleProperty('loconauticsTestMods').getOrN
 def simurailTestMods = providers.gradleProperty('simurailTestMods').getOrNull()
 def simurailSdk = providers.gradleProperty('simurailSdk').getOrNull()
 def testJar = providers.gradleProperty('powerDockTestJar').getOrNull()
+def trainRoutes = providers.gradleProperty('trainRouteTest').isPresent()
+if (trainRoutes && (simurailTestMods == null || loconauticsTestMods == null)) {
+    throw new GradleException('The train route checks need both train mod fixture folders.')
+}
 if (testJar != null && !file(testJar).isFile()) {
     throw new GradleException("Build the Power Dock jar first. Missing test input: ${testJar}")
 }
@@ -33,8 +37,10 @@ if (lifecyclePhase != null && (!(lifecyclePhase in ['save-clean', 'save-abrupt',
 }
 def dockingTestRun = layout.buildDirectory.dir(catenaryRecovery != null ? "catenary-restart/${catenaryRecoveryRun}" :
         lifecyclePhase != null ? "dock-restart/${lifecycleRun}" :
+        trainRoutes ? "train-route-tests${testJar != null ? '-packaged' : ''}" :
         "power-dock-test-${sableVersion}${loconauticsTestMods != null ? '-loconautics' : ''}${simurailTestMods != null ? '-simurail' : ''}${withComputerCraft ? '-cc' : ''}${testJar != null ? '-packaged' : ''}")
 def dockingTestLane = lifecyclePhase != null ? 'lifecycle' :
+        trainRoutes ? (withComputerCraft ? 'train-routes-cc' : 'train-routes') :
         simurailTestMods != null ? (loconauticsTestMods != null ? 'both-trains' : 'simurail') + (withComputerCraft ? '-cc' : '') :
         loconauticsTestMods != null ? (withComputerCraft ? 'loconautics-cc' : 'loconautics') :
         withComputerCraft ? 'computercraft' : 'base'
@@ -60,6 +66,10 @@ sourceSets {
         if (simurailTestMods != null) {
             java.srcDir 'src/simurailGameTest/java'
             resources.srcDir 'src/simurailGameTest/resources'
+        }
+        if (trainRoutes) {
+            java.srcDir 'src/mixedTrainGameTest/java'
+            resources.srcDir 'src/mixedTrainGameTest/resources'
         }
     }
 }
@@ -105,6 +115,8 @@ neoForge {
             } else if (lifecyclePhase != null) {
                 systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_lifecycle_tests'
                 systemProperty 'powerdock.test.lifecyclePhase', lifecyclePhase
+            } else if (trainRoutes) {
+                systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_train_routes'
             } else if (simurailTestMods != null) {
                 systemProperty 'neoforge.enabledGameTestNamespaces', loconauticsTestMods != null ?
                         'powerdock_simurail,powerdock_single_wire' : 'powerdock_simurail'

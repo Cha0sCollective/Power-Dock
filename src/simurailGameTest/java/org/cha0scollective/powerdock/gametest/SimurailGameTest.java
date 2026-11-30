@@ -268,7 +268,7 @@ public final class SimurailGameTest {
         });
     }
 
-    private static HangingWireEntity lead(GameTestHelper test, BlockPos from, int pin, BlockPos to, int terminal) {
+    static HangingWireEntity lead(GameTestHelper test, BlockPos from, int pin, BlockPos to, int terminal) {
         var level = test.getLevel();
         var wire = HangingWireEntity.create(level, new BlockWireEndpoint(from, pin), new BlockWireEndpoint(to, terminal),
                 ModdedItems.INSULATED_COPPER_WIRE.asStack(), .04f);
@@ -283,14 +283,14 @@ public final class SimurailGameTest {
                 "SimuRail axle did not acquire a Create track edge");
     }
 
-    private static ServerSubLevel assemble(ServerLevel level, BlockPos center, List<BlockPos> blocks) {
+    static ServerSubLevel assemble(ServerLevel level, BlockPos center, List<BlockPos> blocks) {
         var box = net.minecraft.world.level.levelgen.structure.BoundingBox.encapsulatingPositions(blocks).orElseThrow();
         var bounds = new BoundingBox3i(new BlockPos(box.minX(), box.minY(), box.minZ()),
                 new BlockPos(box.maxX(), box.maxY(), box.maxZ()));
         return SubLevelAssemblyHelper.assembleBlocks(level, center, blocks, bounds);
     }
 
-    private static void track(ServerLevel level, BlockPos center, int length) {
+    static void track(ServerLevel level, BlockPos center, int length) {
         for (int chunk = (center.getX()-length)>>4; chunk <= (center.getX()+length)>>4; chunk++)
             level.setChunkForced(chunk, center.getZ() >> 4, true);
         for (int x = -length; x <= length; x++) {
@@ -301,11 +301,11 @@ public final class SimurailGameTest {
         TrackPropagator.onRailAdded(level, center, level.getBlockState(center));
     }
 
-    private static BlockState state(String id) {
+    static BlockState state(String id) {
         return BuiltInRegistries.BLOCK.get(ResourceLocation.parse(id)).defaultBlockState();
     }
 
-    private static BlockState facing(String id, Direction direction) {
+    static BlockState facing(String id, Direction direction) {
         return state(id).setValue(BlockStateProperties.HORIZONTAL_FACING, direction);
     }
 }
