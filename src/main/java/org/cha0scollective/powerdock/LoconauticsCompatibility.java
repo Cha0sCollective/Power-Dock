@@ -12,6 +12,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.UUID;
+import org.cha0scollective.powerdock.RailVehicles.CoupledEnd;
+import org.cha0scollective.powerdock.RailVehicles.OccupiedRails;
+import org.cha0scollective.powerdock.RailVehicles.Wheel;
 
 final class LoconauticsCompatibility {
     private LoconauticsCompatibility() {}
@@ -66,8 +69,6 @@ final class LoconauticsCompatibility {
         return api != null && api.type.isInstance(entity);
     }
 
-    record CoupledEnd(UUID bodyId, BlockPos knucklePos) {}
-
     @Nullable
     static OccupiedRails occupiedRails(ServerSubLevel body) {
         var lookup = Registry.lookup;
@@ -106,8 +107,6 @@ final class LoconauticsCompatibility {
         return point == null || point.edge == null ? null : CatenaryRoute.RailEdge.of(point.edge);
     }
 
-    record OccupiedRails(@Nullable CatenaryRoute.RailEdge leading, @Nullable CatenaryRoute.RailEdge trailing) {}
-
     private record RailMethods(Method derailed, Method car, Method rail, Method bogeys, Method bogeyRail,
                                Method leading, Method trailing) {}
 
@@ -132,8 +131,6 @@ final class LoconauticsCompatibility {
             }
         }
     }
-
-    record Wheel(net.minecraft.world.phys.Vec3 position, CatenaryRoute.RailEdge edge) {}
 
     @Nullable static Wheel wheel(ServerSubLevel body, BlockPos bogeyPos) {
         var lookup = Registry.lookup;

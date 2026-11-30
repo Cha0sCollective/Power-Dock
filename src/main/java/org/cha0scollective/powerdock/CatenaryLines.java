@@ -219,7 +219,7 @@ final class CatenaryLines extends SavedData {
         return null;
     }
 
-    boolean contact(BlockPos pickup, Vec3 base, @Nullable LoconauticsCompatibility.OccupiedRails rails) {
+    boolean contact(BlockPos pickup, Vec3 base, @Nullable RailVehicles.OccupiedRails rails) {
         var old = taps.get(pickup);
         var contact = index.nearestRun(base, sections::get, old == null ? null : old.span, span -> {
             if (rails == null) return false;
@@ -230,7 +230,7 @@ final class CatenaryLines extends SavedData {
         return connect(pickup, contact, contact != null && contact.span().single ? CatenaryRun.Shoe.ROOF : CatenaryRun.Shoe.BOTH);
     }
 
-    boolean onSingleWireRail(LoconauticsCompatibility.Wheel wheel) {
+    boolean onSingleWireRail(RailVehicles.Wheel wheel) {
         return index.railContact(wheel.position(), span -> span.single
                 && sections.get(span).wires().get(span).rails().contains(wheel.edge())) != null;
     }

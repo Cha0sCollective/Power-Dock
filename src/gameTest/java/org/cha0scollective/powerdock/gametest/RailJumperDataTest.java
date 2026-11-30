@@ -6,6 +6,7 @@ import dan200.computercraft.api.network.wired.WiredElementCapability;
 import dan200.computercraft.api.network.wired.WiredNode;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,6 +32,17 @@ final class RailJumperDataTest {
 
     boolean canReachMiddle() {
         return front.reaches(middle);
+    }
+
+    static Runnable checkDeckPair(GameTestHelper test, BlockPos first, BlockPos second) {
+        var a = new Endpoint(test.getLevel(), first, Direction.UP);
+        var b = new Endpoint(test.getLevel(), second, Direction.UP);
+        test.assertTrue(a.reaches(b) && b.reaches(a), "Coupled jumpers did not pass CC packets both ways");
+        return () -> {
+            test.assertTrue(!a.reaches(b) && !b.reaches(a), "Uncoupled jumpers still passed CC packets");
+            a.node.removeReceiver(a);
+            b.node.removeReceiver(b);
+        };
     }
 
     void close() {

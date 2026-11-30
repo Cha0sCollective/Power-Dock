@@ -1,6 +1,5 @@
 package org.cha0scollective.powerdock;
 
-import com.simibubi.create.content.trains.bogey.AbstractBogeyBlock;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
@@ -28,12 +27,9 @@ public final class BogeyReturnContact extends ElectricBlockEntity {
         if (!(level instanceof ServerLevel server)) return;
         var bogey = worldPosition.relative(getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite());
         if (!getElectricBehaviour().isPaused() && Sable.HELPER.getContaining(this) instanceof ServerSubLevel body
-                && !body.isRemoved() && server.getBlockState(bogey).getBlock() instanceof AbstractBogeyBlock) {
-            var wheel = LoconauticsCompatibility.wheel(body, bogey);
-            if (wheel != null && CatenaryLines.get(server).onSingleWireRail(wheel)) {
-                setGrounded(true);
-                return;
-            }
+                && !body.isRemoved()) {
+            setGrounded(RailVehicles.onReturnRail(server, body, bogey));
+            return;
         }
         setGrounded(false);
     }

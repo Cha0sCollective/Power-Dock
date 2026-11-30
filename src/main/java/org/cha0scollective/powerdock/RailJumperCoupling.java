@@ -49,7 +49,7 @@ final class RailJumperCoupling {
     }
 
     private static Map<Knuckle, List<RailJumperBlockEntity>> findEnds(ServerSubLevel carriage) {
-        if (!LoconauticsCompatibility.isRailCarriage(carriage)) return Map.of();
+        if (!RailVehicles.isRailCarriage(carriage)) return Map.of();
         var knuckles = new ArrayList<Knuckle>();
         var jumpers = new ArrayList<RailJumperBlockEntity>();
         for (var holder : carriage.getPlot().getLoadedChunks()) {
@@ -57,9 +57,9 @@ final class RailJumperCoupling {
                 if (entity.isRemoved()) continue;
                 if (entity instanceof RailJumperBlockEntity jumper) {
                     jumpers.add(jumper);
-                } else if (LoconauticsCompatibility.isKnuckle(entity)) {
-                    knuckles.add(new Knuckle(carriage, entity.getBlockPos(),
-                            entity.getBlockState().getValue(RailJumperBlock.FACING)));
+                } else {
+                    var facing = RailVehicles.couplerFacing(entity);
+                    if (facing != null) knuckles.add(new Knuckle(carriage, entity.getBlockPos(), facing));
                 }
             }
         }
@@ -138,12 +138,11 @@ final class RailJumperCoupling {
         }
 
         @Nullable
-        private LoconauticsCompatibility.CoupledEnd connectedEnd(ServerLevel level) {
+        private RailVehicles.CoupledEnd connectedEnd(ServerLevel level) {
             if (body.isRemoved() || !level.hasChunkAt(pos) || Sable.HELPER.getContaining(level, pos) != body) return null;
             var entity = level.getBlockEntity(pos);
-            if (!LoconauticsCompatibility.isKnuckle(entity)
-                    || entity.getBlockState().getValue(RailJumperBlock.FACING) != outward) return null;
-            return LoconauticsCompatibility.coupledEnd(entity);
+            if (RailVehicles.couplerFacing(entity) != outward) return null;
+            return RailVehicles.coupledEnd(entity);
         }
 
         boolean linksTo(ServerLevel level, Knuckle other) {
@@ -159,8 +158,9 @@ final class RailJumperCoupling {
             if (container == null || !(container.getSubLevel(end.bodyId()) instanceof ServerSubLevel remote)
                     || remote.isRemoved() || !level.hasChunkAt(end.knucklePos())) return null;
             var entity = level.getBlockEntity(end.knucklePos());
-            if (!LoconauticsCompatibility.isKnuckle(entity)) return null;
-            var mate = new Knuckle(remote, end.knucklePos(), entity.getBlockState().getValue(RailJumperBlock.FACING));
+            var facing = RailVehicles.couplerFacing(entity);
+            if (facing == null) return null;
+            var mate = new Knuckle(remote, end.knucklePos(), facing);
             return mate.linksTo(level, this) ? mate : null;
         }
     }

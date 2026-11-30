@@ -1,6 +1,5 @@
 package org.cha0scollective.powerdock;
 
-import com.simibubi.create.content.trains.bogey.AbstractBogeyBlock;
 import com.simibubi.create.foundation.block.IBE;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -39,7 +38,7 @@ final class BogeyReturnBlock extends ElectricBlock implements IBE<BogeyReturnCon
         var facing = context.getClickedFace();
         if (!facing.getAxis().isHorizontal()) return null;
         var behind = context.getClickedPos().relative(facing.getOpposite());
-        return context.getLevel().getBlockState(behind).getBlock() instanceof AbstractBogeyBlock
+        return RailVehicles.acceptsReturn(context.getLevel().getBlockState(behind).getBlock())
                 ? defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, facing) : null;
     }
 

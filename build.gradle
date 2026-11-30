@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'org.cha0scollective.powerdock'
-version = '0.4.2-single-wire-test.4'
+version = '0.4.2-simurail-prototype.1'
 base { archivesName = 'power-dock' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 def minimumSableVersion = '2.0.5'
@@ -12,6 +12,12 @@ def sableVersion = providers.gradleProperty('sableVersion').orElse('2.0.6').get(
 def computerCraftVersion = '1.120.2'
 def withComputerCraft = providers.gradleProperty('withComputerCraft').map { it.toBoolean() }.getOrElse(false)
 def loconauticsTestMods = providers.gradleProperty('loconauticsTestMods').getOrNull()
+def simurailTestMods = providers.gradleProperty('simurailTestMods').getOrNull()
+def simurailSdk = providers.gradleProperty('simurailSdk').getOrNull()
+def testJar = providers.gradleProperty('powerDockTestJar').getOrNull()
+if (testJar != null && !file(testJar).isFile()) {
+    throw new GradleException("Build the Power Dock jar first. Missing test input: ${testJar}")
+}
 def lifecyclePhase = providers.gradleProperty('dockLifecyclePhase').getOrNull()
 def lifecycleRun = providers.gradleProperty('dockLifecycleRun').getOrNull()
 def catenaryRecovery = providers.gradleProperty('catenaryRecovery').getOrNull()
@@ -27,8 +33,9 @@ if (lifecyclePhase != null && (!(lifecyclePhase in ['save-clean', 'save-abrupt',
 }
 def dockingTestRun = layout.buildDirectory.dir(catenaryRecovery != null ? "catenary-restart/${catenaryRecoveryRun}" :
         lifecyclePhase != null ? "dock-restart/${lifecycleRun}" :
-        "power-dock-test-${sableVersion}${loconauticsTestMods != null ? '-loconautics' : ''}${withComputerCraft ? '-cc' : ''}")
+        "power-dock-test-${sableVersion}${loconauticsTestMods != null ? '-loconautics' : ''}${simurailTestMods != null ? '-simurail' : ''}${withComputerCraft ? '-cc' : ''}${testJar != null ? '-packaged' : ''}")
 def dockingTestLane = lifecyclePhase != null ? 'lifecycle' :
+        simurailTestMods != null ? (loconauticsTestMods != null ? 'both-trains' : 'simurail') + (withComputerCraft ? '-cc' : '') :
         loconauticsTestMods != null ? (withComputerCraft ? 'loconautics-cc' : 'loconautics') :
         withComputerCraft ? 'computercraft' : 'base'
 
@@ -50,10 +57,18 @@ sourceSets {
             java.srcDir 'src/loconauticsGameTest/java'
             resources.srcDir 'src/loconauticsGameTest/resources'
         }
+        if (simurailTestMods != null) {
+            java.srcDir 'src/simurailGameTest/java'
+            resources.srcDir 'src/simurailGameTest/resources'
+        }
     }
 }
 
 repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
     mavenCentral()
     maven { url = 'https://maven.createmod.net' }
     maven { url = 'https://mvn.devos.one/snapshots' }
@@ -81,7 +96,7 @@ neoForge {
     runs {
         gameTestServer {
             type = 'gameTestServer'
-            loadedMods = [mods.powerdock, mods.powerdock_tests]
+            loadedMods = testJar == null ? [mods.powerdock, mods.powerdock_tests] : [mods.powerdock_tests]
             gameDirectory = dockingTestRun
             programArguments.addAll('--world', 'fixture-world')
             if (catenaryRecovery != null) {
@@ -90,8 +105,13 @@ neoForge {
             } else if (lifecyclePhase != null) {
                 systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_lifecycle_tests'
                 systemProperty 'powerdock.test.lifecyclePhase', lifecyclePhase
+            } else if (simurailTestMods != null) {
+                systemProperty 'neoforge.enabledGameTestNamespaces', loconauticsTestMods != null ?
+                        'powerdock_simurail,powerdock_single_wire' : 'powerdock_simurail'
             } else if (loconauticsTestMods != null) {
                 systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('singleWireTest').isPresent() ? 'powerdock_single_wire' : 'powerdock_loconautics_tests'
+            } else if (providers.gradleProperty('trainBaselineTest').isPresent()) {
+                systemProperty 'neoforge.enabledGameTestNamespaces', 'powerdock_train_baseline'
             } else {
                 systemProperty 'neoforge.enabledGameTestNamespaces',
                         withComputerCraft ? 'powerdock_cc_tests' : 'powerdock_tests'
@@ -107,8 +127,29 @@ def resetDockingFixture = tasks.register('resetDockingFixture', Delete) {
 if (lifecyclePhase == null && catenaryRecovery == null) {
     tasks.named('runGameTestServer') { dependsOn resetDockingFixture }
 }
+if (testJar != null) {
+    def stageJar = tasks.register('stagePowerDockTestJar', Copy) {
+        from(testJar)
+        into(dockingTestRun.map { it.dir('mods') })
+        rename { 'power-dock-under-test.jar' }
+    }
+    tasks.named('runGameTestServer') { dependsOn stageJar }
+}
 
 dependencies {
+    // Only the adapter links to SimuRail. Neither train mod is bundled or required by Power Dock.
+    if (simurailSdk != null) {
+        compileOnly files(simurailSdk)
+    } else {
+        compileOnly('maven.modrinth:create-simurail:zNecxnNK') { transitive = false }
+    }
+    if (simurailTestMods != null) {
+        runtimeOnly fileTree(simurailTestMods) {
+            include 'simurail-*.jar'
+            exclude '*-sources.jar'
+            if (loconauticsTestMods == null) include 'simulated-*.jar'
+        }
+    }
     implementation('com.simibubi.create:create-1.21.1:6.0.10-280') { transitive = false }
     compileOnly('curse.maven:aeronautics-claims-1514529:8493955') { transitive = false }
     compileOnly('curse.maven:open-parties-and-claims-636608:8690620') { transitive = false }

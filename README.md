@@ -50,15 +50,15 @@ Use a **Single-Wire Catenary Hanger** from the Power Dock creative tab. Its insu
 
 Right-click a horizontal face of a bogey with the **Bogey Return Contact**. Wire its copper post to the motor’s negative terminal. Wire both pantograph posts to the matching motor terminals as usual. This lets the same locomotive use single-wire and two-wire sections. Place the last single-wire hanger and first two-wire hanger close together so the locomotive can coast across the section break.
 
-### Loconautics trains
+### Physics trains
 
-Train support was tested with Create: Loconautics 0.1.3 Beta and Create Simulated 1.3.0. Install both to use the train features. CC: Tweaked 1.120.2 is optional for wired data.
+This branch prototypes SimuRail alongside Loconautics. Install the train mod you want to play with and its required dependencies. You can use the same Power Dock jar with either mod or both together. CC: Tweaked is optional for wired data.
 
 Mount matching docks facing each other on the carriage and on a station or Sable ship. Stop alongside the dock or under an overhead dock, with a clear gap of up to 1½ blocks between their faces. Arm both sides. The arms adjust to small offsets and the rails continue to guide the carriage. The circuit opens when the carriage moves out of reach or either dock is disarmed.
 
 ### Rail Jumpers
 
-Mount either Rail Jumper on the same car as a Loconautics knuckle. Point its cord outlet toward the next car, the same way the knuckle faces. You can mount it in the middle, on a corner, or higher up. You can mix the two mounts on a train or across a single pair.
+Mount either Rail Jumper on the same car as a Loconautics knuckle or a SimuRail automatic coupler, including its copycat variants. Point the cord outlet toward the next car, the same way the coupler faces. You can mount it in the middle, on a corner, or higher up. You can mix the two mounts on a train or across a single pair.
 
 Each jumper uses the closest knuckle facing the same way on its own car. Put jumpers on matching corners to run two separate circuits across one knuckle pair. Extra sockets stay open when that end of the neighboring car has fewer jumpers.
 
@@ -131,6 +131,8 @@ Run `./gradlew build` with Java 21, or `gradlew.bat build` on Windows. Put the j
 Run `./gradlew runGameTestServer` for the focused docking tests with Sable 2.0.6. Add `-PsableVersion=2.0.5` to test the minimum supported version, or add `-PwithComputerCraft=true` to run the wired networking fixture with CC:Tweaked 1.120.2.
 
 Use `-PloconauticsTestMods=/path/to/mods` to run the carriage tests with Loconautics 0.1.3 Beta and Create Simulated 1.3.0 jars in that folder. These tests cover overhead power through curves, grades, and unloaded hanger chunks, plus power pickup at an unattended scheduled stop. Add `-PwithComputerCraft=true` to also check wired data through the Rail Jumpers.
+
+For the SimuRail prototype, build the jar once. Pass `-PpowerDockTestJar=/path/to/the.jar` to each `runGameTestServer` run to test the same binary. Use `-PsimurailTestMods=/path/to/mods` with SimuRail 0.1.5 and Simulated 1.3.2. Add `-PloconauticsTestMods=/path/to/mods` to load Loconautics 0.1.4BETA in the same server. Add `-PwithComputerCraft=true` to check packets across the jumpers. For Loconautics alone, use `-PloconauticsTestMods=/path/to/mods -PsingleWireTest`. For an ordinary Sable ship with neither train mod, use `-PtrainBaselineTest`.
 
 Run `python tools/test_dock_restart.py --sable 2.0.6` to test a clean restart and an abrupt stop after a saved checkpoint. The runner starts fresh server processes and keeps the disposable worlds and logs in `build/dock-restart`.
 

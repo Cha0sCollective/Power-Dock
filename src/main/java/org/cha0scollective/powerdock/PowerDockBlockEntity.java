@@ -110,8 +110,8 @@ public final class PowerDockBlockEntity extends ElectricBlockEntity implements B
 
     @Nullable
     private DockCandidate findCapture(ServerLevel server, @Nullable ServerSubLevel targetBody, ServerSubLevel body) {
-        boolean adaptive = LoconauticsCompatibility.isRailCarriage(targetBody)
-                || LoconauticsCompatibility.isRailCarriage(body);
+        boolean adaptive = RailVehicles.isRailCarriage(targetBody)
+                || RailVehicles.isRailCarriage(body);
         var joint = adaptive ? null : DockingJoint.between(targetBody, body);
         if (joint != null && !joint.isValid()) return null;
         boolean searchFromTarget = joint == null || joint.targets(targetBody);

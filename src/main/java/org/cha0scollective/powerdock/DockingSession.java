@@ -75,8 +75,8 @@ final class DockingSession {
             return level.getGameTime() < deployTick + PowerDockBlockEntity.DEPLOY_TICKS || closeContacts();
         }
         if (!joint.isValid() || (level.getGameTime() % 4 == 0
-                && (LoconauticsCompatibility.isRailCarriage(ports.targetBody)
-                || LoconauticsCompatibility.isRailCarriage(ports.approachingBody)))) return false;
+                && (RailVehicles.isRailCarriage(ports.targetBody)
+                || RailVehicles.isRailCarriage(ports.approachingBody)))) return false;
 
         var approachPose = ports.approachingBody.logicalPose();
         double error = approachPose.transformPosition(approachAnchor, new Vector3d())

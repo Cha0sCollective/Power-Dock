@@ -38,7 +38,7 @@ public final class PantographBlockEntity extends ElectricBlockEntity {
             return;
         }
         var base = body.logicalPose().transformPosition(base());
-        showConnection(CatenaryLines.get(server).contact(worldPosition, base, LoconauticsCompatibility.occupiedRails(body)));
+        showConnection(CatenaryLines.get(server).contact(worldPosition, base, RailVehicles.occupiedRails(body, worldPosition)));
     }
 
     Vec3 base() {
