@@ -3,15 +3,18 @@ package org.cha0scollective.powerdock;
 import dev.ryanhcode.sable.Sable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
@@ -49,6 +52,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
     final FrameWiring wiring = new FrameWiring();
     private ElectricWire positiveBridge, negativeBridge;
     private FrameStyle support = FrameStyle.FLOATING;
+    private Block mountMaterial = Blocks.AIR;
     private boolean legacySupportLayout;
     @Nullable private HangerFrame cachedFrame;
 
@@ -208,6 +212,19 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
     }
 
     FrameStyle support() { return support; }
+
+    Block mountMaterial() { return mountMaterial; }
+
+    boolean setMountMaterial(Block block, HangerEditPermissions edit) {
+        var frame = frame();
+        if (frame == null || frame.mountMembers.isEmpty() || block == mountMaterial) return false;
+        for (var part : frame.mountMembers) {
+            if (part.color() != HangerFrame.BOLT && !edit.member(worldPosition, part)) return false;
+        }
+        mountMaterial = block;
+        notifyUpdate();
+        return true;
+    }
 
     HangerFrame frame() {
         if (cachedFrame == null) {
@@ -555,6 +572,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         tag.putInt("Height", height);
         tag.putInt("Width", width);
         support.write(tag);
+        if (mountMaterial != Blocks.AIR) tag.putString("MountMaterial", BuiltInRegistries.BLOCK.getKey(mountMaterial).toString());
         tag.putBoolean("LegacySupportLayout", legacySupportLayout);
         wiring.write(tag);
         clipped.write(tag);
@@ -583,6 +601,8 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         boolean oldBridge=support.terminals() && !clipped.external;
         boolean oldLegacyLayout = legacySupportLayout;
         support = FrameStyle.read(tag);
+        var materialId = tag.contains("MountMaterial", Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString("MountMaterial")) : null;
+        mountMaterial = materialId == null ? Blocks.AIR : BuiltInRegistries.BLOCK.get(materialId);
         if (clipped.read(tag)) cachedFrame=null;
         if (wiring.read(tag)) cachedFrame = null;
         // Saved feed posts and tube connectors may already be wired at the old positions.

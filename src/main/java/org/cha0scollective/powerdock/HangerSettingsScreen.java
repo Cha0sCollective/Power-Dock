@@ -1,10 +1,15 @@
 package org.cha0scollective.powerdock;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -22,6 +27,20 @@ final class HangerSettingsScreen extends AbstractContainerScreen<HangerSettingsM
     @Override
     protected void init() {
         super.init();
+        if (pickingMaterial) {
+            for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
+                int slot = (i + Inventory.getSelectionSize()) % Inventory.INVENTORY_SIZE;
+                samples[slot] = addRenderableWidget(new MaterialButton(slot, leftPos + 32 + (i % 9) * 20,
+                        topPos + 54 + (i / 9) * 20 + (i >= 27 ? 5 : 0)));
+            }
+            steelButton = addRenderableWidget(Button.builder(Component.translatable("gui.powerdock.default_steel"),
+                    b -> minecraft.gameMode.handleInventoryButtonClick(menu.containerId, HangerSettingsMenu.DEFAULT_STEEL))
+                    .bounds(leftPos + 34, topPos + 149, 176, 18).build());
+            addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> showMaterials(false))
+                    .bounds(leftPos + 34, topPos + 175, 176, 18).build());
+            updateControls();
+            return;
+        }
         pair(26, 7, 8);
         pair(51, HangerSettingsMenu.LOWER, HangerSettingsMenu.RAISE);
         pair(76, HangerSettingsMenu.NARROW, HangerSettingsMenu.WIDEN);
@@ -30,12 +49,45 @@ final class HangerSettingsScreen extends AbstractContainerScreen<HangerSettingsM
         pair(151, HangerSettingsMenu.PREVIOUS_SPAN, HangerSettingsMenu.NEXT_SPAN);
         sideButton = action(163, 82, 73, 9);
         feedButton = action(163, 105, 73, 14);
+        materialButton = addRenderableWidget(Button.builder(Component.translatable("gui.powerdock.mount_material"),
+                b -> showMaterials(true)).bounds(leftPos + 163, topPos + 128, 73, 18).build());
         cutButton = action(15, 179, 215, HangerSettingsMenu.CUT_SPAN);
         updateControls();
     }
 
     private final Button[] controls = new Button[15];
-    private Button sideButton, feedButton, cutButton;
+    private Button sideButton, feedButton, cutButton, materialButton, steelButton;
+    private boolean pickingMaterial;
+    private final MaterialButton[] samples = new MaterialButton[Inventory.INVENTORY_SIZE];
+
+    private void showMaterials(boolean open) {
+        pickingMaterial = open;
+        rebuildWidgets();
+    }
+
+    private final class MaterialButton extends Button {
+        final int slot;
+        private ItemStack shown = ItemStack.EMPTY;
+
+        MaterialButton(int slot, int x, int y) {
+            super(x, y, 20, 20, Component.empty(), b -> minecraft.gameMode.handleInventoryButtonClick(
+                    menu.containerId, HangerSettingsMenu.INVENTORY_MATERIAL + slot), DEFAULT_NARRATION);
+            this.slot = slot;
+        }
+
+        void refresh() {
+            var stack = minecraft.player.getInventory().getItem(slot);
+            active = !stack.isEmpty() && stack.getItem() instanceof BlockItem;
+            if (ItemStack.isSameItemSameComponents(shown, stack)) return;
+            shown = stack.copyWithCount(1);
+            setMessage(stack.isEmpty() ? Component.empty() : stack.getHoverName());
+            setTooltip(active ? Tooltip.create(getMessage()) : null);
+        }
+
+        @Override public void renderString(GuiGraphics graphics, Font font, int color) {
+            if (active) graphics.renderItem(shown, getX() + 2, getY() + 2);
+        }
+    }
     private FrameStyle lastPreview;
     private boolean previewSingle;
     private int previewWidth, previewHeight;
@@ -56,11 +108,21 @@ final class HangerSettingsScreen extends AbstractContainerScreen<HangerSettingsM
     }
     private void updateControls() {
         var s = menu.style();
+        if (pickingMaterial) {
+            if (s.kind() == FrameStyle.Kind.FLOATING) {
+                showMaterials(false);
+                return;
+            }
+            for (var button : samples) button.refresh();
+            steelButton.active = menu.material() != Blocks.AIR;
+            return;
+        }
         controls[10].visible = controls[11].visible = usesReach(s, -1);
         controls[12].visible = controls[13].visible = usesReach(s, 1);
         sideButton.visible = s.sided();
         sideButton.setMessage(Component.translatable(s.side() < 0 ? "gui.powerdock.mount_left" : "gui.powerdock.mount_right"));
         feedButton.visible = s.kind() != FrameStyle.Kind.FLOATING;
+        materialButton.visible = feedButton.visible;
         String feedLabel = menu.singleWire() ? "gui.powerdock.single_feed_" : "gui.powerdock.feed_";
         feedButton.setMessage(Component.translatable(feedLabel + (menu.clippedFeed() ? "clipped" : s.terminals() ? "on" : "off")));
         cutButton.active = menu.spanCount() > 0;
@@ -82,6 +144,15 @@ final class HangerSettingsScreen extends AbstractContainerScreen<HangerSettingsM
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+        if (pickingMaterial) {
+            graphics.drawCenteredString(font, Component.translatable("gui.powerdock.mount_material"), imageWidth / 2, 11, TEXT);
+            var block = menu.material();
+            var finish = block == Blocks.AIR ? Component.translatable("gui.powerdock.default_steel") : block.getName();
+            var current = Component.translatable("gui.powerdock.current_material", finish);
+            graphics.drawCenteredString(font, font.plainSubstrByWidth(current.getString(), imageWidth - 12), imageWidth / 2, 26, TEXT);
+            graphics.drawCenteredString(font, Component.translatable("gui.powerdock.sample_block"), imageWidth / 2, 41, TEXT);
+            return;
+        }
         graphics.drawCenteredString(font, title, imageWidth / 2, 10, TEXT);
         var style = menu.style();
         graphics.drawCenteredString(font, Component.translatable(style.label()), 81, 31, TEXT);

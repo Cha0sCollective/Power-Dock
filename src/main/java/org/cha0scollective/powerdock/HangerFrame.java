@@ -24,6 +24,8 @@ final class HangerFrame {
     private static final double WALL_HALF_THICKNESS = 2 * PX;
     private static final double FEED_PLATE_HALF_WIDTH = 5 * PX;
     final List<Member> members;
+    final List<Member> mountMembers;
+    final int firstMountMember;
     @Nullable final SteadyArmModel steadyArmModel;
 
     // The baked hardware replaces this range of simple members in the installed mesh.
@@ -89,6 +91,7 @@ final class HangerFrame {
             twinWireHead(parts, fixture, spreader, oldHead);
         }
         steadyHeadMembers = fixture.single() ? parts.size() : 0;
+        firstMountMember = parts.size();
         Vec3 feed = null;
         switch (style.kind()) {
             case PORTAL, CANTILEVER -> {
@@ -187,6 +190,7 @@ final class HangerFrame {
             add(parts, "head-drop", fixture.crossbeamTop(), center.add(0, .25, 0), PX, PX, STEEL, false);
             collar(parts, "head-clamp", center.add(0, .25, 0), style.kind() == FrameStyle.Kind.PORTAL ? 3 : 1, .75);
         }
+        int mountEnd = parts.size();
         postSpacing = this.across.scale(.125);
         feedPlate = style.terminals() ? feed : null;
         if (feedPlate != null) {
@@ -220,6 +224,7 @@ final class HangerFrame {
             }
         }
         members = List.copyOf(parts);
+        mountMembers = members.subList(firstMountMember, mountEnd);
     }
     VoxelShape steadyHeadShape() {
         if (steadyShape != null) return steadyShape;

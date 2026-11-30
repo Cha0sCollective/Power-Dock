@@ -31,7 +31,7 @@ gradle.afterProject { project, state ->
             def propertiesFile = directory.get().file('server.properties').asFile
             if (!propertiesFile.exists()) {
                 propertiesFile.parentFile.mkdirs()
-                propertiesFile.text = 'server-ip=127.0.0.1\nserver-port=0\nspawn-protection=0\nview-distance=3\nsimulation-distance=3\n'
+                propertiesFile.text = 'server-ip=127.0.0.1\nserver-port=0\nspawn-protection=0\nview-distance=3\nsimulation-distance=3\nlevel-type=minecraft\\:flat\nlevel-seed=2037\n'
             }
         }
         doLast {

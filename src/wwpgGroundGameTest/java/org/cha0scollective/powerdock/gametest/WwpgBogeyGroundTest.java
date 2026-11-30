@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -42,7 +43,7 @@ import static org.cha0scollective.powerdock.gametest.SimurailGameTest.*;
 @GameTestHolder("powerdock_wwpg_ground")
 @PrefixGameTestTemplate(false)
 public final class WwpgBogeyGroundTest {
-    private enum Return { PG_WIRE, CEE_SPOOL, POWER_DOCK }
+    enum Return { PG_WIRE, CEE_SPOOL, POWER_DOCK }
 
     @GameTest(template = "empty", batch = "native_pg", timeoutTicks = 450)
     public static void nativeBogeyWithPgWire(GameTestHelper test) { run(test, Return.PG_WIRE); }
@@ -66,16 +67,8 @@ public final class WwpgBogeyGroundTest {
         level.setBlockAndUpdate(west, state("powerdock:single_wire_hanger"));
         level.setBlockAndUpdate(east, state("powerdock:single_wire_hanger"));
         level.setBlockAndUpdate(source, state("powergrid:creative_voltage_source"));
-        for (var p : BlockPos.betweenClosed(rod.offset(-2,-4,-2), rod.offset(2,-1,2)))
-            level.setBlockAndUpdate(p, p.getY() == rod.getY()-4 ? Blocks.STONE.defaultBlockState() : Blocks.COPPER_BLOCK.defaultBlockState());
-        level.setBlockAndUpdate(rod, state("powergrid:grounding_rod"));
-        level.setBlockAndUpdate(bogey, facing("simurail:physics_bogey", Direction.EAST));
-        level.setBlockAndUpdate(bogey.west(), state("powergrid:electric_motor").setValue(BlockStateProperties.FACING, Direction.EAST));
-        level.setBlockAndUpdate(bogey.above(), Blocks.IRON_BLOCK.defaultBlockState());
-        level.setBlockAndUpdate(bogey.above(2), Blocks.IRON_BLOCK.defaultBlockState());
-        var roof = facing("powerdock:pantograph", Direction.EAST);
-        level.setBlockAndUpdate(bogey.above(3), roof.setValue((BooleanProperty)roof.getBlock().getStateDefinition().getProperty("raised"), true));
-        var blocks = new ArrayList<>(List.of(bogey, bogey.west(), bogey.above(), bogey.above(2), bogey.above(3)));
+        placeRod(level, rod);
+        var blocks = new ArrayList<>(placeCar(level, bogey));
         if (mode == Return.POWER_DOCK) {
             level.setBlockAndUpdate(bogey.north(), facing("powerdock:bogey_return_contact", Direction.NORTH));
             blocks.add(bogey.north());
@@ -152,7 +145,23 @@ public final class WwpgBogeyGroundTest {
         });
     }
 
-    private static void installNativeReturn(GameTestHelper test, BlockPos bogey, Return mode) {
+    static void placeRod(ServerLevel level, BlockPos rod) {
+        for (var p : BlockPos.betweenClosed(rod.offset(-2,-4,-2), rod.offset(2,-1,2)))
+            level.setBlockAndUpdate(p, p.getY() == rod.getY()-4 ? Blocks.STONE.defaultBlockState() : Blocks.COPPER_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(rod, state("powergrid:grounding_rod"));
+    }
+
+    static List<BlockPos> placeCar(ServerLevel level, BlockPos bogey) {
+        level.setBlockAndUpdate(bogey, facing("simurail:physics_bogey", Direction.EAST));
+        level.setBlockAndUpdate(bogey.west(), state("powergrid:electric_motor").setValue(BlockStateProperties.FACING, Direction.EAST));
+        level.setBlockAndUpdate(bogey.above(), Blocks.IRON_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(bogey.above(2), Blocks.IRON_BLOCK.defaultBlockState());
+        var roof = facing("powerdock:pantograph", Direction.EAST);
+        level.setBlockAndUpdate(bogey.above(3), roof.setValue((BooleanProperty)roof.getBlock().getStateDefinition().getProperty("raised"), true));
+        return List.of(bogey, bogey.west(), bogey.above(), bogey.above(2), bogey.above(3));
+    }
+
+    static int installNativeReturn(GameTestHelper test, BlockPos bogey, Return mode) {
         var level = test.getLevel();
         test.assertTrue(level.getBlockState(bogey).getBlock() instanceof ElectricalDeviceBlock<?>, "SimuRail's CEE bogey integration is missing");
         var device = (ElectricalDeviceBlock<?>)level.getBlockState(bogey).getBlock();
@@ -171,21 +180,27 @@ public final class WwpgBogeyGroundTest {
                 var use = context(player, endpoint.getPos(), endpoint.getExactPosition(level));
                 test.assertTrue(electric.onWire(level.getBlockState(endpoint.getPos()), use).consumesAction(), "PG wire rejected terminal " + endpoint);
             }
-            var electric = IElectric.getAt(level, motor.getPos());
-            var wires = electric.getBehaviour(level, motor.getPos(), level.getBlockState(motor.getPos())).getConnections().get(motor);
-            test.assertTrue(wires != null && wires.stream().anyMatch(w -> w.isConnectedTo(bogey, post)), "PG wire did not attach to the bogey post");
         } else {
             var spool = new ItemStack(CEEItems.COPPER_WIRE_SPOOL.get(), 2);
             player.setItemInHand(InteractionHand.MAIN_HAND, spool);
-            var from = new InWorldNode(1, motor.getPos());
-            var to = new InWorldNode(post, bogey);
             for (var endpoint : List.of(motor, terminal)) {
                 var use = context(player, endpoint.getPos(), endpoint.getExactPosition(level));
                 test.assertTrue(spool.getItem().useOn(use).consumesAction(), "CEE spool rejected terminal " + endpoint);
             }
-            test.assertTrue(InfrastructureSavedData.load(level).isConnected(from,to), "CEE copper wire did not attach to the bogey post");
         }
+        test.assertTrue(nativeReturnAttached(level, bogey, post, mode), "Return wire did not attach to the bogey post");
         System.out.printf("BOGEY_GROUND_WIRED mode=%s nativePost=%d%n", mode, post);
+        return post;
+    }
+
+    static boolean nativeReturnAttached(ServerLevel level, BlockPos bogey, int post, Return mode) {
+        var motor = new BlockWireEndpoint(bogey.west(), 1);
+        if (mode == Return.CEE_SPOOL)
+            return InfrastructureSavedData.load(level).isConnected(new InWorldNode(1, motor.getPos()), new InWorldNode(post, bogey));
+        var electric = IElectric.getAt(level, motor.getPos());
+        if (electric == null) return false;
+        var wires = electric.getBehaviour(level, motor.getPos(), level.getBlockState(motor.getPos())).getConnections().get(motor);
+        return wires != null && wires.stream().anyMatch(w -> w.isConnectedTo(bogey, post));
     }
 
     private static UseOnContext context(Player player, BlockPos pos, Vec3 hit) {

@@ -76,7 +76,13 @@ final class CatenaryRenderer {
                 distant = camera.distanceToSqr(pos.getX() + contact.x, pos.getY() + contact.y, pos.getZ() + contact.z) > 24 * 24;
             }
             if (frame != null) {
-                drawFrame(out, frame);
+                var material = hanger.mountMaterial();
+                var mesh = FRAME_MESHES.get(frame);
+                if (mesh == null || mesh.material != material) {
+                    mesh = new HangerFrameMesh(frame, material, hanger.getLevel(), hanger.getBlockPos());
+                    FRAME_MESHES.put(frame, mesh);
+                }
+                mesh.render(out);
                 if (distant) DISTANT_HEADS.computeIfAbsent(frame, HangerFrameMesh::distantHead).render(out);
                 else if (arm != null) drawSteadyArm(arm, pose, buffers, light, overlay);
                 FrameSelection.renderConnectors(hanger,pose,buffers,light,overlay);
@@ -152,6 +158,11 @@ final class CatenaryRenderer {
 
     private static final Map<HangerFrame, HangerFrameMesh> DISTANT_HEADS = new WeakHashMap<>();
     private static final Map<HangerFrame, HangerFrameMesh> FRAME_MESHES = new WeakHashMap<>();
+
+    @SubscribeEvent
+    public static void modelsBaked(ModelEvent.BakingCompleted event) {
+        FRAME_MESHES.clear();
+    }
 
     static void drawFrame(Beams out, HangerFrame frame) {
         FRAME_MESHES.computeIfAbsent(frame, HangerFrameMesh::new).render(out);

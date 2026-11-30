@@ -43,12 +43,13 @@ import java.util.UUID;
 public final class DockReceiverGameTest {
     @GameTest(template = "empty", timeoutTicks = 220)
     public static void powerDockRedstoneLink(GameTestHelper test) {
-        docking(test, "power_dock", new BlockPos(68, 110, 8), Items.COPPER_INGOT, false);
+        // DockingGameTest and PinDockGameTest release the chunk tickets at z=0 mid-batch.
+        docking(test, "power_dock", new BlockPos(68, 110, 152), Items.COPPER_INGOT, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 220)
     public static void pinDockRedstoneLink(GameTestHelper test) {
-        docking(test, "pin_dock", new BlockPos(100, 110, 8), Items.IRON_INGOT, false);
+        docking(test, "pin_dock", new BlockPos(100, 110, 152), Items.IRON_INGOT, false);
     }
 
     @GameTest(template = "empty", timeoutTicks = 220)
@@ -219,8 +220,7 @@ public final class DockReceiverGameTest {
             level.removeBlock(tx, false);
             level.removeBlock(aboard, false);
             level.removeBlock(station, false);
-            level.setChunkForced(chunk.x, chunk.z, false);
-            test.succeed();
+            finishAfterShipRemoval(test, chunk);
         });
     }
 
@@ -274,8 +274,14 @@ public final class DockReceiverGameTest {
             test.assertFalse(saved(level, station).getBoolean("ReceiverLatched"),
                     "Selecting Toggle on a powered channel counted as a press");
             for (var pos : List.of(button, tx, aboard, station)) level.removeBlock(pos, false);
-            var chunk = new ChunkPos(station);
-            level.setChunkForced(chunk.x, chunk.z, false);
+            finishAfterShipRemoval(test, new ChunkPos(station));
+        });
+    }
+
+    private static void finishAfterShipRemoval(GameTestHelper test, ChunkPos chunk) {
+        // Sable retires the one-block ship after the tick that removes its last block.
+        test.runAfterDelay(10, () -> {
+            test.getLevel().setChunkForced(chunk.x, chunk.z, false);
             test.succeed();
         });
     }
