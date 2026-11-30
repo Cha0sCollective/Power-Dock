@@ -44,17 +44,19 @@ With Create Simulated installed, right-click a Swivel Bearing with the Slip Ring
 
 Hover over the kit in your inventory and hold the Ponder key (W by default) to see both pairs wired before the bearing makes a full turn.
 
-### Single-wire prototype
+### Single-wire catenary
 
-Use a **Single-Wire Catenary Hanger** from the Power Dock creative tab. Its insulated side arm holds one contact wire above the middle of the track. Wire generator positive to the hanger’s one copper post. Connect generator negative to a **Power Grid Grounding Rod** set in suitable ground. Link two single-wire hangers with bare copper wire. The bogey contact completes the return through PG’s ground while its wheel is on that single-wire route. Set the rod on solid ground. Copper embedded around the electrode can lower its resistance. If the motor loses voltage under load, check the rod and its surroundings. On worlds from earlier single-wire prototypes, move the old negative feeder lead to a grounding rod.
+Craft two **Single-Wire Catenary Hangers** with bare Power Grid Copper Wire between two Iron Sheets and a Power Grid Socket directly below the wire. For one **Bogey Return Contact**, stack a Power Grid Socket, Copper Sheet, and Iron Sheet vertically, with the socket on top. Picking up a socket unlocks both recipes in the crafting book.
+
+Place a single-wire hanger over the rail. Its insulated side arm holds one contact wire above the middle of the track. Wire generator positive to the hanger's one copper post. Connect generator negative to a **Power Grid Grounding Rod** set in suitable ground. Link two single-wire hangers with bare copper wire. The bogey contact completes the return through PG's ground while its wheel is on that single-wire route. Set the rod on solid ground. Copper embedded around the electrode can lower its resistance. If the motor loses voltage under load, check the rod and its surroundings. On worlds from earlier single-wire prototypes, move the old negative feeder lead to a grounding rod.
 
 Right-click a horizontal face of a bogey with the **Bogey Return Contact**. Wire its copper post to the motorâ€™s negative terminal. Wire both pantograph posts to the matching motor terminals as usual. This lets the same locomotive use single-wire and two-wire sections. Place the last single-wire hanger and first two-wire hanger close together so the locomotive can coast across the section break.
 
-With WWPG 0.2.13 and Create: Electro Energetics 1.1.4 installed, a SimuRail 0.1.5 physics bogey can supply the single-wire return itself. Wire the pantograph's live post to motor positive and motor negative directly to an exposed side terminal on the bogey. Either PG insulated copper wire or a CEE copper wire spool works. Ground the generator's negative terminal with a PG Grounding Rod. This setup can run without a Bogey Return Contact.
+With WWPG 0.2.13 and Create: Electro Energetics 1.1.4 installed, a SimuRail 0.1.5 physics bogey can supply the single-wire return itself. Connect both pantograph posts to the matching motor terminals. Run a third wire from motor negative to an exposed side terminal on the bogey using PG insulated copper wire or a CEE copper wire spool. Ground the single-wire generator's negative terminal with a PG Grounding Rod. Leave all three train wires connected as you cross onto double wire. If the two feeder negatives share a ground, some return current can still flow through the bogey on the double-wire section.
 
 ### Physics trains
 
-This branch prototypes SimuRail alongside Loconautics. Install the train mod you want to play with and its required dependencies. You can use the same Power Dock jar with either mod or both together. CC: Tweaked is optional for wired data.
+Power Dock supports Loconautics and SimuRail physics trains. Install the train mod you want to play with and its required dependencies. You can use the same Power Dock jar with either mod or both together. CC: Tweaked is optional for wired data.
 
 For an unattended SimuRail train, right-click the physics bogey with an empty hand and enable **Force Loading**. Keep the generator and its connection to the feeder loaded. The train can then load the track as it travels. With the default bogey setting, the train can unload when it leaves the loaded area.
 
@@ -89,7 +91,7 @@ Look for the amber rail outline beneath a hanger. Sneak-right-click that rail wi
 
 Wire a Power Grid supply to any hanger's positive and negative posts with normal right-clicks. Several supplies can feed one line. They share the load according to the voltage and resistance of the circuit, and unequal supplies can feed current into one another. Keep each supply you want to use, its wiring, and its hanger loaded. The rest of the overhead line can carry power through unloaded hanger chunks. When upgrading from beta2, load both hangers on each existing span once so the line can be saved independently of the chunks.
 
-New hangers start **Floating**. Build your own support against the crosspiece, or choose **Mount** in the rail settings. Choose a left- or right-hand **Cantilever pole** or **Wall bracket**, a **Square portal** across both sides, or a **Ceiling drop** beneath a roof. Side follows the saved track direction. Reach moves the mounting plate or foot. Adjust each portal foot separately on sloping ground. Existing beta4 hangers open as square portals.
+New hangers start **Floating**. Build your own support against the crosspiece, or choose **Mount** in the rail settings. Choose a left- or right-hand **Cantilever pole** or **Wall bracket**, a **Square portal** across both sides, or a **Ceiling drop** beneath a roof. Side follows the saved track direction. Reach moves the mounting plate or foot. Adjust each portal foot separately on sloping ground. Existing beta4 hangers open as square portals. To change the finish on any of the four mounts, open **Material** and pick a block from your inventory. The mount copies its texture and you keep the block. Choose **Default steel** to reset it.
 
 On straight rails that follow the block grid, pole and portal feet land at block centers, and wall and ceiling plates sit flush against full block faces. Older mounts with feed posts or wire connectors keep their layout until you change the mount preset.
 
@@ -136,11 +138,11 @@ Run `./gradlew runGameTestServer` for the focused docking tests with Sable 2.0.6
 
 Use `-PloconauticsTestMods=/path/to/mods` to run the carriage tests with Loconautics 0.1.3 Beta and Create Simulated 1.3.0 jars in that folder. These tests cover overhead power through curves, grades, and unloaded hanger chunks, plus power pickup at an unattended scheduled stop. Add `-PwithComputerCraft=true` to also check wired data through the Rail Jumpers.
 
-For the SimuRail prototype, build the jar once. Pass `-PpowerDockTestJar=/path/to/the.jar` to each `runGameTestServer` run to test the same binary. Use `-PsimurailTestMods=/path/to/mods` with SimuRail 0.1.5 and Simulated 1.3.2. Add `-PloconauticsTestMods=/path/to/mods` to load Loconautics 0.1.4BETA in the same server. Add `-PwithComputerCraft=true` to check packets across the jumpers. For Loconautics alone, use `-PloconauticsTestMods=/path/to/mods -PsingleWireTest`. For an ordinary Sable ship with neither train mod, use `-PtrainBaselineTest`.
+For the SimuRail compatibility checks, build the jar once. Pass `-PpowerDockTestJar=/path/to/the.jar` to each `runGameTestServer` run to test the same binary. Use `-PsimurailTestMods=/path/to/mods` with SimuRail 0.1.5 and Simulated 1.3.2. Add `-PloconauticsTestMods=/path/to/mods` to load Loconautics 0.1.4BETA in the same server. Add `-PwithComputerCraft=true` to check packets across the jumpers. For Loconautics alone, use `-PloconauticsTestMods=/path/to/mods -PsingleWireTest`. For an ordinary Sable ship with neither train mod, use `-PtrainBaselineTest`.
 
 Add `-PtrainRouteTest` to the packaged-jar command with both train mod folders to run four focused checks. They cover a powered SimuRail turnout, an unloaded destination with bogey Force Loading off and on, and a SimuRail locomotive hauling a Loconautics carriage with automatic couplers and powered rail jumpers.
 
-To repeat the SimuRail ground comparison, pass `-PwwpgGroundTestMods=/path/to/wwpg-and-cee` along with `-PsimurailTestMods` and `-PpowerDockTestJar`. Put the WWPG 0.2.13 and CEE 1.1.4 runtime jars in the ground-test folder. Three tests check actual traction using PG wire, a CEE copper spool, and a Power Dock Bogey Return Contact.
+To repeat the SimuRail ground comparison, pass `-PwwpgGroundTestMods=/path/to/wwpg-and-cee` along with `-PsimurailTestMods` and `-PpowerDockTestJar`. Put the WWPG 0.2.13 and CEE 1.1.4 runtime jars in the ground-test folder. Three tests check single-wire traction using PG wire, a CEE copper spool, and a Power Dock Bogey Return Contact. Three more run a SimuRail train from single to double wire with the native bogey return attached. They check both wire types with an isolated double-wire supply and PG wire with the feeder negatives tied together.
 
 Run `python tools/test_dock_restart.py --sable 2.0.6` to test a clean restart and an abrupt stop after a saved checkpoint. The runner starts fresh server processes and keeps the disposable worlds and logs in `build/dock-restart`.
 

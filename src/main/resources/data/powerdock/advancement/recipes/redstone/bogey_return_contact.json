@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_socket": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {"items": [{"items": "powergrid:socket"}]}
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {"recipe": "powerdock:bogey_return_contact"}
+    }
+  },
+  "requirements": [["has_socket", "has_the_recipe"]],
+  "rewards": {"recipes": ["powerdock:bogey_return_contact"]}
+}

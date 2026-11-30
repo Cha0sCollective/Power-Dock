@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["S", "C", "I"],
+  "key": {
+    "S": {"item": "powergrid:socket"},
+    "C": {"item": "create:copper_sheet"},
+    "I": {"item": "create:iron_sheet"}
+  },
+  "result": {"id": "powerdock:bogey_return_contact", "count": 1}
+}

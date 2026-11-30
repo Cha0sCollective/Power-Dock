@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": ["IWI", " S "],
+  "key": {
+    "I": {"item": "create:iron_sheet"},
+    "W": {"item": "powergrid:wire"},
+    "S": {"item": "powergrid:socket"}
+  },
+  "result": {"id": "powerdock:single_wire_hanger", "count": 2}
+}
