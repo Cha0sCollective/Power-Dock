@@ -35,7 +35,11 @@ public final class BogeyReturnContact extends ElectricBlockEntity {
     }
 
     private void setGrounded(boolean grounded) {
-        if (railContact != null && railContact.getState() != grounded) railContact.setState(grounded);
+        if (railContact == null || railContact.getState() == grounded) return;
+        railContact.setState(grounded);
+        // PG 0.6.2 skips incremental conductance updates for a wire with a null ground endpoint.
+        var network = railContact.getNetwork();
+        if (network != null) network.setDirty();
     }
     @Override public void onChunkUnloaded() { setGrounded(false); super.onChunkUnloaded(); }
     @Override public void remove() { setGrounded(false); super.remove(); }

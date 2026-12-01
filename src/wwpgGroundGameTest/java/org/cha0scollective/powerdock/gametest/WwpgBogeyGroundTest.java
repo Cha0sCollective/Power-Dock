@@ -28,8 +28,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.cha0scollective.powerdock.CatenaryHangerBlockEntity;
 import org.cha0scollective.powerdock.PantographBlockEntity;
 import org.patryk3211.powergrid.collections.ModdedItems;
+import org.patryk3211.powergrid.electricity.GlobalElectricNetworks;
 import org.patryk3211.powergrid.electricity.base.IElectric;
 import org.patryk3211.powergrid.electricity.creative.CreativeSourceBlockEntity;
+import org.patryk3211.powergrid.electricity.sim.ElectricWire;
 import org.patryk3211.powergrid.electricity.wire.BlockWireEndpoint;
 import org.patryk3211.powergrid.electricity.wire.HangingWireEntity;
 import org.patryk3211.powergrid.kinetics.motor.ElectricMotorBlockEntity;
@@ -53,6 +55,52 @@ public final class WwpgBogeyGroundTest {
 
     @GameTest(template = "empty", batch = "brush_control", timeoutTicks = 450)
     public static void powerDockBrushControl(GameTestHelper test) { run(test, Return.POWER_DOCK); }
+
+    @GameTest(template = "empty", batch = "return_switch", timeoutTicks = 180)
+    public static void bogeyGroundUpdatesAnAlreadyRunningCircuit(GameTestHelper test) {
+        var level = test.getLevel();
+        var rail = new BlockPos(24, 120, 5600);
+        var bogey = rail.above();
+        var brush = bogey.north();
+        var west = rail.west(8).above(7);
+        var east = rail.east(8).above(7);
+        var source = rail.south(5).above();
+        var rod = source.south(4);
+        track(level, rail, 28);
+        level.setBlockAndUpdate(west, state("powerdock:single_wire_hanger"));
+        level.setBlockAndUpdate(east, state("powerdock:single_wire_hanger"));
+        level.setBlockAndUpdate(source, state("powergrid:creative_voltage_source"));
+        placeRod(level, rod);
+        level.setBlockAndUpdate(bogey, facing("simurail:physics_bogey", Direction.EAST));
+        level.setBlockAndUpdate(brush, facing("powerdock:bogey_return_contact", Direction.NORTH));
+        var body = new ServerSubLevel[1];
+        var load = new ElectricWire[1];
+        test.runAtTickTime(18, () -> body[0] = assemble(level, bogey, List.of(bogey, brush)));
+        test.runAtTickTime(45, () -> {
+            var supply = (CreativeSourceBlockEntity) level.getBlockEntity(source);
+            supply.getBehaviour(ScrollValueBehaviour.TYPE).setValue(120);
+            supply.setValue(120);
+            lead(test, source, 1, rod, 0);
+            // Keep the same load and wires throughout. Only the wheel's contact with a single-wire route changes.
+            var onCar = body[0].getPlot().getCenterBlock().north();
+            load[0] = GlobalElectricNetworks.getWorldNetworks(level).makeSimpleWire(
+                    new BlockWireEndpoint(source, 0), new BlockWireEndpoint(onCar, 0), 100);
+            test.assertTrue(load[0] != null, "Could not connect the test load");
+        });
+        test.runAtTickTime(75, () -> {
+            test.assertTrue(Math.abs(load[0].current()) < .001, "Wheel was grounded before the span existed");
+            var hanger = (CatenaryHangerBlockEntity) level.getBlockEntity(west);
+            test.assertTrue(hanger.linkTo((CatenaryHangerBlockEntity) level.getBlockEntity(east)), "Could not add the span");
+        });
+        test.runAtTickTime(105, () -> {
+            test.assertTrue(Math.abs(load[0].potentialDifference()) > 110, "Closing the bogey return did not energize the load");
+            level.removeBlock(west, false);
+        });
+        test.runAtTickTime(135, () -> {
+            test.assertTrue(Math.abs(load[0].current()) < .001, "Opening the bogey return left the load energized");
+            test.succeed();
+        });
+    }
 
     private static void run(GameTestHelper test, Return mode) {
         test.assertTrue(ModList.get().isLoaded("wwpg") && ModList.get().isLoaded("electroenergetics"), "Missing WWPG or CEE");
