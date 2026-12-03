@@ -62,6 +62,8 @@ For an unattended SimuRail train, right-click the physics bogey with an empty ha
 
 Mount matching docks facing each other on the carriage and on a station or Sable ship. Stop alongside the dock or under an overhead dock, with a clear gap of up to 1½ blocks between their faces. Arm both sides. The arms adjust to small offsets and the rails continue to guide the carriage. The circuit opens when the carriage moves out of reach or either dock is disarmed.
 
+On Loconautics 0.1.4BETA, the Creative Train Relocator keeps hanging and surface-routed PG wires between two terminals on the same car, including Gauged wire. You can re-rail the car directly or retrieve it and place it on another track in the same session. Surface wires turn with the car and keep their bends.
+
 ### Rail Jumpers
 
 Mount either Rail Jumper on the same car as a Loconautics knuckle or a SimuRail automatic coupler, including its copycat variants. Point the cord outlet toward the next car, the same way the coupler faces. You can mount it in the middle, on a corner, or higher up. You can mix the two mounts on a train or across a single pair.
