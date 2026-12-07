@@ -135,6 +135,7 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         if (level instanceof ServerLevel server) {
             synchronizeLinks(CatenaryLines.get(server));
             if (mount != null) {
+                syncAnchorCollision(server);
                 int previousOffset = headOffset;
                 if (moveHead(server, offsetAtHeight(height), null)) sendData();
                 if (headOffset == previousOffset) refreshPowerConnections(server);
@@ -187,11 +188,21 @@ public final class CatenaryHangerBlockEntity extends ElectricBlockEntity impleme
         if (headOffset != offset) {
             int previousOffset = headOffset;
             headOffset = offset;
+            syncAnchorCollision(server);
             if (previousOffset != 0 && ownsHead(server, old)) server.removeBlock(old, false);
             refreshPowerConnections(server);
             setChanged();
         }
         return true;
+    }
+
+    private void syncAnchorCollision(ServerLevel server) {
+        // Sable bakes terrain collision from block states without the hanger's block entity.
+        // The anchor stays wired, but only the cell containing the head should obstruct a train.
+        var state = getBlockState();
+        if (state.getValue(CatenaryBlock.RAISED) != hasRaisedHead()) {
+            server.setBlock(worldPosition, state.setValue(CatenaryBlock.RAISED, hasRaisedHead()), Block.UPDATE_ALL);
+        }
     }
 
     private boolean ownsHead(ServerLevel level, BlockPos pos) {

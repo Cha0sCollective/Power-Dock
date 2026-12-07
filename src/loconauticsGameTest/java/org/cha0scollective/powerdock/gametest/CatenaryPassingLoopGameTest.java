@@ -77,6 +77,12 @@ public final class CatenaryPassingLoopGameTest {
         drive.build();
         test.runAtTickTime(30, drive::assemble);
         test.runAtTickTime(50, drive::energize);
+        test.runAtTickTime(55, () -> {
+            // The train's solid roof support crosses the original four-block hanger height.
+            var hanger = HangerCollisionGameTest.placeOverTrack(test, layout.main, "catenary_hanger");
+            for (int i = 0; i < 4; i++) test.assertTrue(hanger.adjust(true), "Could not clear the main line");
+            test.assertTrue(hanger.headPosition().equals(layout.main.above(8)), "Head did not clear the train");
+        });
         test.runAtTickTime(75, drive::start);
         test.onEachTick(drive::tick);
     }

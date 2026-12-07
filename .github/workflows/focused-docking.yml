@@ -33,7 +33,7 @@ jobs:
           mkdir -p build/ci-logs
           bash gradlew --no-daemon --console=plain "-PsableVersion=$SABLE_VERSION" runGameTestServer 2>&1 | tee build/ci-logs/base.log
           grep -Fq "Sable $SABLE_VERSION (sable)" build/ci-logs/base.log
-          grep -Fq 'All 21 required tests passed' build/ci-logs/base.log
+          grep -Fq 'All 22 required tests passed' build/ci-logs/base.log
       - name: Run wired-network and dock receiver tests
         shell: bash
         run: |

@@ -99,6 +99,7 @@ final class CatenaryBlock<T extends ElectricBlockEntity> extends ElectricBlock i
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (type == CatenaryHangerBlockEntity.class && state.getValue(RAISED)) return Shapes.empty();
         if (type == CatenaryHangerBlockEntity.class && level.getBlockEntity(pos) instanceof CatenaryHangerBlockEntity hanger
                 && (hanger.singleWire() || state.getValue(TRACK_ALIGNED) && hanger.mount() != null))
             return hanger.hasRaisedHead() ? Shapes.empty() : hanger.headShape(true);
@@ -112,6 +113,7 @@ final class CatenaryBlock<T extends ElectricBlockEntity> extends ElectricBlock i
 
     @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        if (type == CatenaryHangerBlockEntity.class && state.getValue(RAISED)) return Shapes.empty();
         if (level.getBlockEntity(pos) instanceof CatenaryHangerBlockEntity hanger) {
             if (hanger.hasRaisedHead()) return Shapes.empty();
             if (hanger.singleWire() || state.getValue(TRACK_ALIGNED) && hanger.mount() != null) return hanger.headShape(false);
