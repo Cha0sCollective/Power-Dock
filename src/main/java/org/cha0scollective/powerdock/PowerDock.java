@@ -70,12 +70,15 @@ public final class PowerDock {
     static final Supplier<CatenaryBlock<PantographBlockEntity>> PANTOGRAPH = BLOCKS.registerBlock("pantograph",
             properties -> new CatenaryBlock<>(properties, PantographBlockEntity.class, () -> PowerDock.PANTOGRAPH_ENTITY.get()),
             jumperProperties());
+    static final Supplier<CatenaryBlock<PantographBlockEntity>> TROLLEY_POLES = BLOCKS.registerBlock("trolley_poles",
+            properties -> new CatenaryBlock<>(properties, PantographBlockEntity.class, () -> PowerDock.PANTOGRAPH_ENTITY.get()),
+            jumperProperties());
     static final Supplier<BlockEntityType<CatenaryHangerBlockEntity>> CATENARY_HANGER_ENTITY =
             BLOCK_ENTITIES.register("catenary_hanger", () -> BlockEntityType.Builder
                     .of(CatenaryHangerBlockEntity::new, CATENARY_HANGER.get(), SINGLE_HANGER.get()).build(null));
     static final Supplier<BlockEntityType<PantographBlockEntity>> PANTOGRAPH_ENTITY =
             BLOCK_ENTITIES.register("pantograph", () -> BlockEntityType.Builder
-                    .of(PantographBlockEntity::new, PANTOGRAPH.get()).build(null));
+                    .of(PantographBlockEntity::new, PANTOGRAPH.get(), TROLLEY_POLES.get()).build(null));
 
     private static BlockBehaviour.Properties jumperProperties() {
         return BlockBehaviour.Properties.of().strength(3, 6).requiresCorrectToolForDrops().noOcclusion();
@@ -101,6 +104,7 @@ public final class PowerDock {
         var singleHanger = ITEMS.register("single_wire_hanger", () -> new CatenaryHangerItem(SINGLE_HANGER.get(), new Item.Properties()));
         var wheelBrush = ITEMS.registerSimpleBlockItem("bogey_return_contact", BOGEY_RETURN);
         var pantographItem = ITEMS.registerSimpleBlockItem("pantograph", PANTOGRAPH);
+        var trolleyItem = ITEMS.registerSimpleBlockItem("trolley_poles", TROLLEY_POLES);
         CREATIVE_TABS.register("main", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.powerdock"))
                 .icon(() -> new ItemStack(dockItem.get()))
@@ -113,6 +117,7 @@ public final class PowerDock {
                     output.accept(singleHanger.get());
                     output.accept(wheelBrush.get());
                     output.accept(pantographItem.get());
+                    output.accept(trolleyItem.get());
                     if (ModList.get().isLoaded("simulated")) output.accept(kit.get());
                 })
                 .build());

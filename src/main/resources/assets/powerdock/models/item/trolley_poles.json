@@ -1,0 +1,30 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "model": "powerdock:models/block/trolley_poles_display.obj",
+  "textures": {
+    "particle": "powerdock:block/steel",
+    "lamp": "powerdock:block/indicator_off"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        22,
+        125,
+        0
+      ],
+      "translation": [
+        -3.58,
+        -2.66,
+        0
+      ],
+      "scale": [
+        0.44,
+        0.44,
+        0.44
+      ]
+    }
+  }
+}

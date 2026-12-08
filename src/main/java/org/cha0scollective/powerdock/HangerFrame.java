@@ -27,10 +27,12 @@ final class HangerFrame {
     final List<Member> mountMembers;
     final int firstMountMember;
     @Nullable final SteadyArmModel steadyArmModel;
+    @Nullable final TwinDrops twinDrops;
 
     // The baked hardware replaces this range of simple members in the installed mesh.
     // The members still supply the common fitting, collision and placement geometry.
     record SteadyArmModel(Vec3 contact, Vec3 outward, boolean channel, int firstMember, int endMember) {}
+    record TwinDrops(Vec3 left, Vec3 right, Vec3 outward, int firstMember, int endMember) {}
     private final int steadyHeadMembers;
     private VoxelShape steadyShape;
     private final Map<String, Member> beamEnvelopes = new HashMap<>();
@@ -85,10 +87,11 @@ final class HangerFrame {
         boolean oldHead = fitted(existingFittings, "head");
         var spreader = oldHead ? center.add(0, -PX, 0) : center;
         if (fixture.single()) {
+            twinDrops = null;
             steadyArmModel = steadyArm(parts, fixture, style.sided() ? side : 1, spreader, oldHead, existingFittings);
         } else {
             steadyArmModel = null;
-            twinWireHead(parts, fixture, spreader, oldHead);
+            twinDrops = twinWireHead(parts, fixture, spreader, oldHead);
         }
         steadyHeadMembers = fixture.single() ? parts.size() : 0;
         firstMountMember = parts.size();
@@ -226,6 +229,10 @@ final class HangerFrame {
         members = List.copyOf(parts);
         mountMembers = members.subList(firstMountMember, mountEnd);
     }
+
+    int firstBakedMember() { return steadyArmModel != null ? steadyArmModel.firstMember() : twinDrops.firstMember(); }
+    int endBakedMember() { return steadyArmModel != null ? steadyArmModel.endMember() : twinDrops.endMember(); }
+
     VoxelShape steadyHeadShape() {
         if (steadyShape != null) return steadyShape;
         var pieces = new ArrayList<>(members.subList(0, steadyHeadMembers));
@@ -260,7 +267,7 @@ final class HangerFrame {
                 1.5 * PX, 4 * PX, STEEL, false);
         var post = base.subtract(across.scale(3.5 * PX));
         add(parts, "terminal-bushing", post.add(0, 8 * PX, 0), post.add(0, 10 * PX, 0),
-                1.75 * PX, 1.75 * PX, COMPOSITE, false);
+                1.5 * PX, 1.5 * PX, CERAMIC, false);
         add(parts, "terminal-post", post.add(0, 10 * PX, 0), post.add(0, 12 * PX, 0),
                 1.5 * PX, 1.5 * PX, COPPER, false);
     }
@@ -291,7 +298,7 @@ final class HangerFrame {
         add(parts, "composite-core", toe.lerp(pin, .55), toe.lerp(pin, .93), .8 * PX, .8 * PX, COMPOSITE, false);
         for (double at : new double[]{.60, .72, .84}) {
             add(parts, "weather-shed", toe.lerp(pin, at), toe.lerp(pin, at + .045),
-                    1.5 * PX, 1.5 * PX, COMPOSITE, false);
+                    1.5 * PX, 1.5 * PX, CERAMIC, false);
         }
         add(parts, "arm-ferrule", toe.lerp(pin, .92), pin, PX, PX, BOLT, false);
         add(parts, "contact-clamp", toe.subtract(depth.scale(2 * PX)), toe.add(depth.scale(2 * PX)),
@@ -308,7 +315,7 @@ final class HangerFrame {
         return new SteadyArmModel(center, out, channel, firstMember, endMember);
     }
 
-    private void twinWireHead(List<Member> parts, HangerFixture fixture, Vec3 spreader, boolean oldHead) {
+    private TwinDrops twinWireHead(List<Member> parts, HangerFixture fixture, Vec3 spreader, boolean oldHead) {
         var core = fixture.insulatorTop(spreader, -1);
         var other = fixture.insulatorTop(spreader, 1);
         double spreaderRadius = oldHead ? 2 * PX : HangerFixture.CROSSBAR_HALF_HEIGHT;
@@ -321,16 +328,21 @@ final class HangerFrame {
         var headJoint = fixture.beamJoint(spreader);
         add(parts, "housing-clamp", upper, headJoint, PX, PX, STEEL, false);
         collar(parts, "box-saddle", joint, 1.5, .5);
+        int firstMember = parts.size();
         for (int sign : new int[]{-1, 1}) {
             var low = fixture.insulatorBottom(sign);
             var insulatorTop = fixture.insulatorTop(spreader, sign);
-            add(parts, "insulator", low, insulatorTop, .065, .065, CERAMIC, false);
+            add(parts, "insulator", low.add(0, 2 * PX, 0), insulatorTop, PX, PX, CERAMIC, false);
+            add(parts, "wire-clamp", low.add(0, PX, 0).subtract(depth.scale(2 * PX)),
+                    low.add(0, PX, 0).add(depth.scale(2 * PX)), 1.5 * PX, PX, COPPER, false);
             collar(parts, "insulator-seat", insulatorTop, 1.25, .5);
             for (int ring = 1; ring <= 3; ring++) {
                 var base = low.add(0, ring * .125, 0);
                 add(parts, "ceramic-ring", base, base.add(0, .0625, 0), .125, .125, CERAMIC, false);
             }
         }
+        return new TwinDrops(fixture.insulatorBottom(-1), fixture.insulatorBottom(1), fixture.contactSpacing().normalize(),
+                firstMember, parts.size());
     }
 
     Vec3 post(int i) { return feedPlate.add(postSpacing.scale(i == 0 ? -1 : 1)).add(depth.scale(.1875)); }

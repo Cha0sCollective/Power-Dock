@@ -79,6 +79,7 @@
   "block.powerdock.catenary_hanger": "Catenary Hanger",
   "block.powerdock.catenary_hanger_head": "Catenary Hanger Head",
   "block.powerdock.pantograph": "Pantograph",
+  "block.powerdock.trolley_poles": "Twin Trolley Poles",
   "message.powerdock.hanger_blocked": "The hanger head needs a clear, accessible block at that height",
   "message.powerdock.hanger_aim_at_rail": "Aim at a Create rail to place the hanger above it",
   "message.powerdock.hanger_already_placed": "This rail already has a catenary hanger",

@@ -529,6 +529,9 @@ public final class CatenaryPassingLoopGameTest {
         final BlockPos brushOffset = new BlockPos(0,0,-1);
         org.patryk3211.powergrid.electricity.wire.BlockWireEntity roofLead, wheelLead;
         org.patryk3211.powergrid.electricity.wire.HangingWireEntity rodLead;
+        PantographBlockEntity trolley;
+        ElectricWire trolleyLoad;
+        int trolleySamples;
         Couple<TrackNode> branch;
         int singleSamples, doubleSamples, coast, ticks;
         double minSingle = Double.POSITIVE_INFINITY, minDouble = Double.POSITIVE_INFINITY;
@@ -553,7 +556,9 @@ public final class CatenaryPassingLoopGameTest {
             for (var pos : List.of(layout.west,layout.east))
                 drive.put(sourcePos(pos),Drive.state("powergrid:creative_voltage_source"));
             drive.build();
-            drive.put(drive.start.offset(Drive.ROOF).above(),Blocks.AIR.defaultBlockState());
+            var poles = Drive.state("powerdock:trolley_poles");
+            drive.put(drive.start.offset(Drive.ROOF).above(), poles.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST)
+                    .setValue((BooleanProperty)poles.getBlock().getStateDefinition().getProperty("raised"), true));
             var fitter = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level);
             var brush = BuiltInRegistries.ITEM.get(ResourceLocation.parse("powerdock:bogey_return_contact"));
             fitter.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(brush));
@@ -638,6 +643,9 @@ public final class CatenaryPassingLoopGameTest {
                     hangingLead(sourcePos(head), pin, head, pin);
             }
             var motor = drive.motor.getBlockPos();
+            trolley = (PantographBlockEntity) level.getBlockEntity(drive.pickup.getBlockPos().above());
+            var poles = Terminals.block(trolley.getBlockPos());
+            trolleyLoad = GlobalElectricNetworks.getWorldNetworks(level).makeSimpleWire(poles.supply(), poles.returnWire(), 200);
             lead(drive.pickup.getBlockPos(),0,motor,0);
             roofLead=lead(drive.pickup.getBlockPos(),1,motor,1);
             wheelLead=lead(drive.body.getPlot().getCenterBlock().offset(brushOffset),0,motor,1);
@@ -682,11 +690,16 @@ public final class CatenaryPassingLoopGameTest {
                     level.getGameTime(),pos.x,pos.z,v,wheel,roof,drive.motor.getGeneratedSpeed());
             test.assertTrue(!drive.train.isDerailed(),"Train derailed at "+pos);
             if (pos.x>12 && pos.x<24 && v>35 && wheel>.001 && roof<.001) { singleSamples++; minSingle=Math.min(minSingle,v); }
+            if (pos.x>12 && pos.x<24) test.assertTrue(!trolley.connected() && Math.abs(trolleyLoad.current()) < .001,
+                    "Twin poles collected from single wire at " + pos);
+            if (pos.x>37 && pos.x<53 && trolley.connected() && trolleyLoad.current() > .15) trolleySamples++;
             if (pos.x>37 && pos.x<53 && v>35 && roof>.001 && wheel<.001) { doubleSamples++; minDouble=Math.min(minDouble,v); }
             if (v<5) coast++;
             if (pos.x>27 && pos.x<34) test.assertTrue(pos.z-layout.rail.getZ()>4,"Train missed diverging route");
             if (pos.x<53) return;
             test.assertTrue(singleSamples>=4 && doubleSamples>=4,"Return currents not proven: single="+singleSamples+" double="+doubleSamples);
+            test.assertTrue(trolleySamples>=4, "Twin poles did not deliver positive current to their independent load on double wire");
+            System.out.printf("TROLLEY_HANDOFF_PASS poweredTwinSamples=%d%n", trolleySamples);
             System.out.printf(java.util.Locale.ROOT,"HANDOFF_PASS wheelSamples=%d roofSamples=%d minimumSingle=%.2f minimumDouble=%.2f unpoweredTicks=%d%n",singleSamples,doubleSamples,minSingle,minDouble,coast);
             drive.transmission.setComputerDrive(0,false);
             drive.train.setBrakeHold(true);

@@ -1,3 +1,31 @@
 {
-  "parent": "powerdock:block/catenary_hanger"
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "powerdock:models/block/twin_wire_hardware.obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "textures": {
+    "particle": "powerdock:block/steel",
+    "lamp": "powerdock:block/indicator_off"
+  },
+  "visibility": {},
+  "display": {
+    "gui": {
+      "rotation": [
+        22,
+        145,
+        0
+      ],
+      "translation": [
+        0,
+        -1.45,
+        0
+      ],
+      "scale": [
+        0.78,
+        0.78,
+        0.78
+      ]
+    }
+  }
 }

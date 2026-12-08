@@ -107,6 +107,10 @@ For an integrated feed, turn on **Feed posts** and wire your supply to the match
 
 Fit a **Pantograph** on the roof of a Sable carriage. Place it while facing along the carriage so the folding arm runs along its length and the contact bar sits across the track. Connect its two posts to the onboard Power Grid circuit. Right-click with an empty hand to raise or lower it. The head has a working reach of about ¾ to 5½ blocks above its mount and can move 1¼ blocks side to side. The amber lamp and comparator indicate contact. When crossing between electrically separate lines, raise one pickup per onboard circuit to keep the sections isolated.
 
+The **Pantograph** uses a continuous graphite strip on single wire and two isolated shoes on double wire. Keep the bogey return wired when crossing between the two systems.
+
+For a dedicated two-wire train, fit **Twin Trolley Poles** on the roof while facing the front of the train. The poles trail behind the base and each shoe follows its own overhead wire. Wire the two roof posts to the matching motor terminals. The poles use the same empty-hand and cab controls as the pantograph. To craft them, use the pantograph recipe with one Copper Sheet in each top corner and leave the top middle empty.
+
 Loconautics can move an unattended scheduled train through unloaded chunks in ghost mode. With Loconautics station chunk loading enabled, the pantograph can pick up power again when the train reloads at a scheduled stop under a live overhead line.
 
 For cab control, sneak-right-click the pantograph with an empty hand to open its receiver. Copy the two items from a transmitting **Create Redstone Link** into the matching slots in the same order, then select **Apply**. Saving or clearing the frequency requires build permission at the pantograph. A powered link raises the pickup and turning the link off lowers it. A manual click still works and lasts until the signal changes. Select **Clear** and **Apply** to remove the binding.

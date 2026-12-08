@@ -68,9 +68,8 @@ final class HangerFrameMesh {
     private HangerFrameMesh() { material = Blocks.AIR; }
 
     static HangerFrameMesh distantHead(HangerFrame frame) {
-        var arm = frame.steadyArmModel;
-        var pieces = new ArrayList<>(frame.members.subList(arm.firstMember(), arm.endMember()));
-        frame.addTerminalShoe(pieces);
+        var pieces = new ArrayList<>(frame.members.subList(frame.firstBakedMember(), frame.endBakedMember()));
+        if (frame.steadyArmModel != null) frame.addTerminalShoe(pieces);
         var mesh = new HangerFrameMesh();
         for (var piece : pieces) mesh.addMember(piece, Surface.of(piece));
         return mesh;
@@ -83,9 +82,9 @@ final class HangerFrameMesh {
     HangerFrameMesh(HangerFrame frame, Block material, BlockAndTintGetter level, BlockPos pos) {
         this.material = material;
         if (material != Blocks.AIR && !frame.mountMembers.isEmpty()) texture = new MountTexture(material.defaultBlockState(), level, pos);
-        var arm = frame.steadyArmModel;
+        int start = frame.firstBakedMember(), end = frame.endBakedMember();
         for (int i = 0; i < frame.members.size(); i++) {
-            if (arm != null && i >= arm.firstMember() && i < arm.endMember()) continue;
+            if (i >= start && i < end) continue;
             var piece = frame.members.get(i);
             boolean surface = texture != null && i >= frame.firstMountMember
                     && i < frame.firstMountMember + frame.mountMembers.size() && piece.color() != HangerFrame.BOLT;

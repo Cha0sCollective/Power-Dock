@@ -8,6 +8,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 import org.patryk3211.powergrid.electricity.base.ElectricBlockEntity;
 
@@ -38,11 +39,16 @@ public final class PantographBlockEntity extends ElectricBlockEntity {
             return;
         }
         var base = body.logicalPose().transformPosition(base());
-        showConnection(CatenaryLines.get(server).contact(worldPosition, base, RailVehicles.occupiedRails(body, worldPosition)));
+        showConnection(CatenaryLines.get(server).contact(worldPosition, base, RailVehicles.occupiedRails(body, worldPosition), trolleyPoles()));
+    }
+
+    boolean trolleyPoles() {
+        return getBlockState().is(PowerDock.TROLLEY_POLES.get());
     }
 
     Vec3 base() {
-        return Vec3.atLowerCornerOf(worldPosition).add(0.5, 0.3125, 0.5);
+        var center = Vec3.atLowerCornerOf(worldPosition).add(0.5, 0.3125, 0.5);
+        return trolleyPoles() ? center.relative(getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING), -21 / 16.0) : center;
     }
 
     void toggleRaised() {

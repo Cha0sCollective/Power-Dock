@@ -1,3 +1,30 @@
 {
-  "parent": "powerdock:block/pantograph"
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "model": "powerdock:models/block/pantograph_display.obj",
+  "textures": {
+    "particle": "powerdock:block/steel",
+    "lamp": "powerdock:block/indicator_off"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        25,
+        150,
+        0
+      ],
+      "translation": [
+        0,
+        -1.71,
+        0
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    }
+  }
 }

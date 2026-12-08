@@ -2,27 +2,29 @@
   "parent": "minecraft:block/block",
   "loader": "neoforge:obj",
   "model": "powerdock:models/block/single_wire_hardware.obj",
+  "flip_v": true,
   "automatic_culling": false,
   "textures": {
-    "particle": "powerdock:block/steel"
+    "particle": "powerdock:block/steel",
+    "lamp": "powerdock:block/indicator_off"
   },
   "visibility": {},
   "display": {
     "gui": {
       "rotation": [
-        25,
-        147,
+        22,
+        145,
         0
       ],
       "translation": [
-        1.4,
-        -1.4,
+        1.75,
+        -2.4,
         0
       ],
       "scale": [
-        0.84,
-        0.84,
-        0.84
+        0.67,
+        0.67,
+        0.67
       ]
     }
   }

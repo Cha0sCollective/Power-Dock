@@ -2,9 +2,11 @@
   "parent": "minecraft:block/block",
   "loader": "neoforge:obj",
   "model": "powerdock:models/block/single_wire_hardware.obj",
+  "flip_v": true,
   "automatic_culling": false,
   "textures": {
-    "particle": "powerdock:block/steel"
+    "particle": "powerdock:block/steel",
+    "lamp": "powerdock:block/indicator_off"
   },
   "visibility": {
     "channel": false,

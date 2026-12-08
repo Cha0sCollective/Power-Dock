@@ -219,9 +219,9 @@ final class CatenaryLines extends SavedData {
         return null;
     }
 
-    boolean contact(BlockPos pickup, Vec3 base, @Nullable RailVehicles.OccupiedRails rails) {
+    boolean contact(BlockPos pickup, Vec3 base, @Nullable RailVehicles.OccupiedRails rails, boolean twinOnly) {
         var old = taps.get(pickup);
-        var contact = index.nearestRun(base, sections::get, old == null ? null : old.span, span -> {
+        var contact = index.nearestRun(base, span -> twinOnly && span.single ? null : sections.get(span), old == null ? null : old.span, span -> {
             if (rails == null) return false;
             var keys = sections.get(span).wires().get(span).rails();
             return rails.leading() != null && keys.contains(rails.leading())

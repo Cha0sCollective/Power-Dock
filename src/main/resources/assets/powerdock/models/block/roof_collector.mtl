@@ -1,0 +1,12 @@
+newmtl paint
+Kd 1 1 1
+map_Kd powerdock:block/roof_collector
+
+newmtl terminal
+Kd 1 1 1
+map_Kd powergrid:block/device_connector
+
+newmtl lamp
+Kd 1 1 1
+map_Kd #lamp
+

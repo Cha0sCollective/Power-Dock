@@ -113,9 +113,9 @@ final class CatenaryWireSync {
         return client == null ? Set.of() : client.sections.keySet();
     }
 
-    static CatenarySpan.Contact nearest(Level level, Vec3 base) {
+    static CatenarySpan.Contact nearest(Level level, Vec3 base, boolean twinOnly) {
         var client = CLIENT.get(level);
-        return client == null ? null : client.index.nearestRun(base, client.sections::get, null);
+        return client == null ? null : client.index.nearestRun(base, span -> twinOnly && span.single ? null : client.sections.get(span), null);
     }
 
     private static final class ClientWires {

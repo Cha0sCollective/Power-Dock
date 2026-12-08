@@ -7,6 +7,7 @@
     "powerdock:flush_rail_jumper",
     "powerdock:catenary_hanger",
     "powerdock:pantograph",
+    "powerdock:trolley_poles",
     "powerdock:single_wire_hanger",
     "powerdock:bogey_return_contact"
   ]

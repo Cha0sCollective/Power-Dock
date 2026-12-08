@@ -3,7 +3,6 @@ package org.cha0scollective.powerdock;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import dev.ryanhcode.sable.companion.SableCompanion;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -15,7 +14,6 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -24,7 +22,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
-import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import java.util.Map;
@@ -36,13 +33,10 @@ final class CatenaryRenderer {
             RenderType.entityCutoutNoCull(ResourceLocation.fromNamespaceAndPath(PowerDock.ID, "textures/block/catenary_solid.png"));
     private static final int COPPER = 0xFFA76548;
     private static final int INSULATED_COPPER = 0xFF42423F;
-    private static final int METAL = 0xFF485650;
-    private static final int STEEL = 0xFF65736D;
-    private static final int CARBON = 0xFF2C3332;
-    private static final int CERAMIC = 0xFFB9B292;
 
     private static final ModelResourceLocation STEADY_ARM = hardwareModel("single_wire_arm");
     private static final ModelResourceLocation ARM_ON_EXISTING_BEAM = hardwareModel("single_wire_arm_legacy");
+    private static final ModelResourceLocation TWIN_WIRE_DROP = hardwareModel("twin_wire_drop");
 
     private static ModelResourceLocation hardwareModel(String name) {
         return ModelResourceLocation.standalone(ResourceLocation.fromNamespaceAndPath(PowerDock.ID, "block/" + name));
@@ -50,15 +44,17 @@ final class CatenaryRenderer {
 
     @SubscribeEvent
     public static void registerModels(ModelEvent.RegisterAdditional event) {
+        RoofCollectorRenderer.registerModels(event);
         event.register(STEADY_ARM);
         event.register(ARM_ON_EXISTING_BEAM);
+        event.register(TWIN_WIRE_DROP);
     }
 
     @SubscribeEvent
     public static void register(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(PowerDock.CLIPPED_LEAD.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
         event.registerBlockEntityRenderer(PowerDock.CATENARY_HANGER_ENTITY.get(), unused -> new Hanger());
-        event.registerBlockEntityRenderer(PowerDock.PANTOGRAPH_ENTITY.get(), unused -> new Pickup());
+        event.registerBlockEntityRenderer(PowerDock.PANTOGRAPH_ENTITY.get(), unused -> new RoofCollectorRenderer());
     }
 
     private static final class Hanger implements BlockEntityRenderer<CatenaryHangerBlockEntity> {
@@ -69,9 +65,9 @@ final class CatenaryRenderer {
             var frame = hanger.frame();
             var arm = frame == null ? null : frame.steadyArmModel;
             boolean distant = false;
-            if (arm != null && hanger.getBlockState().getValue(CatenaryBlock.TRACK_ALIGNED)) {
+            if (frame != null && hanger.getBlockState().getValue(CatenaryBlock.TRACK_ALIGNED)) {
                 var pos = hanger.getBlockPos();
-                var contact = arm.contact();
+                var contact = arm != null ? arm.contact() : frame.twinDrops.left();
                 var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
                 distant = camera.distanceToSqr(pos.getX() + contact.x, pos.getY() + contact.y, pos.getZ() + contact.z) > 24 * 24;
             }
@@ -84,11 +80,11 @@ final class CatenaryRenderer {
                 }
                 mesh.render(out);
                 if (distant) DISTANT_HEADS.computeIfAbsent(frame, HangerFrameMesh::distantHead).render(out);
-                else if (arm != null) drawSteadyArm(arm, pose, buffers, light, overlay);
+                else drawHardware(out, frame);
                 FrameSelection.renderConnectors(hanger,pose,buffers,light,overlay);
             }
             var mount = hanger.mount();
-            if (!distant && mount != null && hanger.getBlockState().getValue(CatenaryBlock.TRACK_ALIGNED)) {
+            if ((!distant || arm == null) && mount != null && hanger.getBlockState().getValue(CatenaryBlock.TRACK_ALIGNED)) {
                 var renderer = Minecraft.getInstance().getBlockRenderer();
                 var state = hanger.getBlockState().getBlock().defaultBlockState();
                 var housing = frame.housing;
@@ -100,20 +96,6 @@ final class CatenaryRenderer {
                         state, renderer.getBlockModel(state), 1, 1, 1, light, overlay, ModelData.EMPTY, RenderType.solid());
                 pose.popPose();
             }
-        }
-
-        private static void drawSteadyArm(HangerFrame.SteadyArmModel arm, PoseStack pose,
-                                         MultiBufferSource buffers, int light, int overlay) {
-            var game = Minecraft.getInstance();
-            var model = game.getModelManager().getModel(arm.channel() ? STEADY_ARM : ARM_ON_EXISTING_BEAM);
-            var contact = arm.contact();
-            pose.pushPose();
-            pose.translate(contact.x, contact.y, contact.z);
-            pose.mulPose(Axis.YP.rotation((float) Math.atan2(-arm.outward().z, arm.outward().x)));
-            pose.translate(-.5, -HangerFixture.FIXTURE_LIFT, -.5);
-            game.getBlockRenderer().getModelRenderer().renderModel(pose.last(), buffers.getBuffer(Sheets.solidBlockSheet()),
-                    null, model, 1, 1, 1, light, overlay, ModelData.EMPTY, RenderType.solid());
-            pose.popPose();
         }
 
         @Override public int getViewDistance() { return 96; }
@@ -153,7 +135,7 @@ final class CatenaryRenderer {
     }
 
     static Beams beams(PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        return new Beams(buffers, pose.last(), light, overlay);
+        return new Beams(buffers, pose, light, overlay);
     }
 
     private static final Map<HangerFrame, HangerFrameMesh> DISTANT_HEADS = new WeakHashMap<>();
@@ -162,67 +144,23 @@ final class CatenaryRenderer {
     @SubscribeEvent
     public static void modelsBaked(ModelEvent.BakingCompleted event) {
         FRAME_MESHES.clear();
+        DISTANT_HEADS.clear();
     }
 
     static void drawFrame(Beams out, HangerFrame frame) {
         FRAME_MESHES.computeIfAbsent(frame, HangerFrameMesh::new).render(out);
+        drawHardware(out, frame);
     }
 
-    private static final class Pickup implements BlockEntityRenderer<PantographBlockEntity> {
-        @Override
-        public void render(PantographBlockEntity pickup, float partialTick, PoseStack pose,
-                           MultiBufferSource buffers, int light, int overlay) {
-            var level = pickup.getLevel();
-            if (level == null) return;
-            var pos = Vec3.atLowerCornerOf(pickup.getBlockPos());
-            var foundation = pickup.base().subtract(pos);
-            var facing = pickup.getBlockState().getValue(BlockStateProperties.HORIZONTAL_FACING);
-            boolean raised = pickup.getBlockState().getValue(CatenaryBlock.RAISED);
-            var across = Vec3.atLowerCornerOf(facing.getClockWise().getNormal()).scale(CatenarySpan.HALF_SPACING);
-            var center = foundation.add(0, raised ? 1 : 0.22, 0);
-            boolean single = false;
-            var body = SableCompanion.INSTANCE.getContainingClient(pickup);
-            if (body != null && raised) {
-                var bodyPose = body.renderPose(partialTick);
-                var world = bodyPose.transformPosition(pickup.base());
-                var contact = CatenaryWireSync.nearest(level, world);
-                if (contact != null) {
-                    single = contact.span().single;
-                    var left = inverse(bodyPose, contact.head().supply()).subtract(pos);
-                    var right = inverse(bodyPose, contact.head().returnWire()).subtract(pos);
-                    center = left.lerp(right, 0.5);
-                    across = left.subtract(right).scale(0.5);
-                }
-            }
-            var out = beams(pose, buffers, light, overlay);
-            var head = center.add(0, -0.065, 0);
-            var elbow = foundation.lerp(head, 0.48).add(Vec3.atLowerCornerOf(facing.getNormal()).scale(raised ? 0.37 : 0.23));
-            for (double side : new double[]{-0.42, 0.42}) {
-                var offset = across.scale(side);
-                out.beam(foundation.add(offset), elbow.add(offset), 0.057, METAL);
-                out.beam(elbow.add(offset), head.add(offset), 0.047, STEEL);
-            }
-            out.beam(head.subtract(across.scale(1.24)), head.add(across.scale(1.24)), 0.051, CERAMIC);
-            if (single) {
-                var middle = center.add(0, -.02, 0);
-                out.beam(middle.subtract(across), middle.add(across), .045, CARBON);
-            }
-            for (double side : new double[]{-1, 1}) {
-                var posOnHead = center.add(across.scale(side)).add(0, -0.035, 0);
-                var direction = across.cross(new Vec3(0, 1, 0)).normalize().scale(0.13);
-                out.beam(posOnHead.subtract(direction), posOnHead.add(direction), 0.038, CARBON);
-            }
+    private static void drawHardware(Beams out, HangerFrame frame) {
+        var arm = frame.steadyArmModel;
+        if (arm != null) {
+            out.modelAt(arm.channel() ? STEADY_ARM : ARM_ON_EXISTING_BEAM, arm.contact(), arm.outward(), .5);
+        } else {
+            var drops = frame.twinDrops;
+            out.modelAt(TWIN_WIRE_DROP, drops.left(), drops.outward(), 0);
+            out.modelAt(TWIN_WIRE_DROP, drops.right(), drops.outward(), 0);
         }
-
-        @Override
-        public AABB getRenderBoundingBox(PantographBlockEntity pickup) {
-            return new AABB(pickup.getBlockPos()).inflate(2, 6, 2);
-        }
-    }
-
-    private static Vec3 inverse(dev.ryanhcode.sable.companion.math.Pose3dc pose, Vec3 point) {
-        var result = pose.transformPositionInverse(new Vector3d(point.x, point.y, point.z));
-        return new Vec3(result.x, result.y, result.z);
     }
 
     @FunctionalInterface
@@ -321,16 +259,29 @@ final class CatenaryRenderer {
         private final MultiBufferSource buffers;
         private VertexConsumer buffer;
         private final PoseStack.Pose pose;
+        private final PoseStack stack;
         private final int light;
         private final int overlay;
         private final Vector3f position = new Vector3f();
         private final Vector3f faceNormal = new Vector3f();
 
-        Beams(MultiBufferSource buffers, PoseStack.Pose pose, int light, int overlay) {
+        Beams(MultiBufferSource buffers, PoseStack stack, int light, int overlay) {
             this.buffers = buffers;
-            this.pose = pose;
+            this.stack = stack;
+            this.pose = stack.last();
             this.light = light;
             this.overlay = overlay;
+        }
+
+        private void modelAt(ModelResourceLocation model, Vec3 contact, Vec3 outward, double modelContactX) {
+            var game = Minecraft.getInstance();
+            stack.pushPose();
+            stack.translate(contact.x, contact.y, contact.z);
+            stack.mulPose(Axis.YP.rotation((float) Math.atan2(-outward.z, outward.x)));
+            stack.translate(-modelContactX, -HangerFixture.FIXTURE_LIFT, -.5);
+            game.getBlockRenderer().getModelRenderer().renderModel(stack.last(), buffers.getBuffer(Sheets.solidBlockSheet()),
+                    null, game.getModelManager().getModel(model), 1, 1, 1, light, overlay, ModelData.EMPTY, RenderType.solid());
+            stack.popPose();
         }
 
         void begin(RenderType type) {

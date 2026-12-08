@@ -1,0 +1,11 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "flip_v": true,
+  "automatic_culling": false,
+  "model": "powerdock:models/block/panto_upper.obj",
+  "textures": {
+    "particle": "powerdock:block/steel",
+    "lamp": "powerdock:block/indicator_off"
+  }
+}
